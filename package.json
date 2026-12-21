@@ -6,7 +6,8 @@
     "build": "next build --webpack",
     "start": "next start",
     "test": "node --test tests/*.mjs",
-    "mobile": "node tests/mobile.cjs"
+    "mobile": "node tests/mobile.cjs",
+    "feedback": "node scripts/feedback.mjs"
   },
   "dependencies": {
     "next": "^16.5.3",
