@@ -39,7 +39,8 @@ export function validate(songs: Song[]) {
     const key = [s.title, s.artist].map(normalize).join("|");
     if (
       !s.id.trim() ||
-      s.id.startsWith("demo-") ||
+      s.id !== s.id.trim() ||
+      /^(demo|ref)-/.test(s.id) ||
       typeof s.translation !== "string" ||
       typeof s.reading !== "string" ||
       !Array.isArray(s.aliases) ||
@@ -56,12 +57,16 @@ export function validate(songs: Song[]) {
     for (const [name, l] of Object.entries(s.listings)) {
       if (!services.includes(name as Service)) throw Error("서비스 오류");
       if (l.status === "미확인" || l.status === "조회 실패") {
-        if ("number" in l || "source" in l) throw Error("미검증 번호");
+        if (Object.keys(l).length !== 1) throw Error("미검증 번호");
         continue;
       }
       if (
         !["수록", "미수록"].includes(l.status) ||
+        typeof l.source !== "string" ||
         new URL(l.source).protocol !== "https:" ||
+        new URL(l.source).username ||
+        new URL(l.source).password ||
+        typeof l.checked !== "string" ||
         !l.permission.trim() ||
         !/^\d{4}-\d\d-\d\d$/.test(l.checked) ||
         new Date(l.checked).toISOString().slice(0, 10) !== l.checked ||
@@ -86,8 +91,14 @@ export function validate(songs: Song[]) {
   }
   return songs;
 }
-export function search(songs: Song[], query: string, service?: Service) {
-  const words = query.trim().split(/\s+/).map(normalize);
+export function search<T extends Song>(
+  songs: T[],
+  query: string,
+  service?: Service,
+  extra?: (s: T) => string[],
+) {
+  const words = query.trim().split(/\s+/).map(normalize).filter(Boolean);
+  if (query.trim() && !words.length) return [];
   return songs.filter((s) => {
     const fields = [
       s.title,
@@ -95,6 +106,12 @@ export function search(songs: Song[], query: string, service?: Service) {
       s.reading,
       s.artist,
       ...s.aliases,
+      ...Object.entries(s.listings).flatMap(([key, l]) =>
+        (!service || service === key) && l.status === "수록" && l.number
+          ? [l.number]
+          : [],
+      ),
+      ...(extra?.(s) ?? []),
     ].map(normalize);
     return (
       (!service || s.listings[service]?.status === "수록") &&

@@ -66,3 +66,42 @@ test("branch evidence does not imply commercial catalog coverage", () => {
   assert.deepEqual(search(validate([entry]), "", "마네키네코 한국"), [entry]);
   assert.deepEqual(search([entry], "", "JOYSOUND 업소용"), []);
 });
+import { references } from "../app/references.ts";
+test("historical records are searchable, never current listings", () => {
+  const extra = (s) => (s.history ? [s.history.standard] : []);
+  for (const q of [
+    "星空のSpica",
+    "별하늘의 스피카",
+    "호시조라노 스피카",
+    "타무라 １６２８８０",
+    "田村ゆかり Spica",
+  ]) {
+    assert.deepEqual(
+      search(references, q, undefined, extra).map((s) => s.id),
+      ["ref-spica"],
+    );
+  }
+  assert.deepEqual(search(references, "103351", undefined, extra), []);
+  assert.deepEqual(search(references, "", "JOYSOUND 업소용", extra), []);
+  assert.throws(() => validate(references));
+  assert.equal(new Set(references.map((x) => x.id)).size, references.length);
+});
+test("punctuation does not match every song", () => {
+  assert.deepEqual(search(samples, "！？"), []);
+  assert.deepEqual(search(samples, "  "), samples);
+});
+test("reject misleading sources and unknown state metadata", () => {
+  for (const entry of [
+    { ...evidence, source: "https://trusted.invalid@other.invalid" },
+    { status: "조회 실패", source: evidence.source },
+    { status: "미확인", branch: "test" },
+  ])
+    assert.throws(() => validate([song({ TJ: entry, PS5: evidence })]));
+});
+test("number matches are scoped to the selected service", () => {
+  const songs = validate([
+    song({ TJ: { ...evidence, number: "0" }, PS4: evidence }),
+  ]);
+  assert.deepEqual(search(songs, "0", "TJ"), songs);
+  assert.deepEqual(search(songs, "0", "PS4"), []);
+});
