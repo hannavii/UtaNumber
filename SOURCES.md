@@ -1,13 +1,19 @@
 # 출처 검토 기록 · #2 #4 #6
 
-클라우드 프록시의 CONNECT 403으로 아래 후보 사이트의 본문을 읽지 못했다. 운영사의 거부나 공개 API 부재를 의미하지 않는다. API, 배포 목록, 자동 조회, 저장, 번역 가공 및 재배포 허가는 모두 미확인이다. 화면의 외부 링크도 현재 동작 검증 전이다. 자동 수집과 데이터 배포는 보류한다.
+## 2026-12-21 UTC · 새 실행 환경
 
-| 대상 | 확인할 경로 | 필요한 증거 |
-|---|---|---|
-| TJ | https://www.tjmedia.com/ | 일본곡 원제·가수·번호와 적용 기종, 목록 이용약관 |
-| JOYSOUND 업소용 | https://www.joysound.com/web/search | 곡 상세의 번호와 대응 기종, 제휴 조건 |
-| PlayStation | https://www.joysound.tv/ | PS4와 PS5 각각의 서비스 제공 기간, 지역, 대응곡과 제외곡 |
-| 한국 마네키네코 | www.manekineko.kr 및 www.karaokemanekineko.jp 운영 주체부터 확인 | 한국 지점별 운영사 공지 또는 서면 회신, 설치 기종과 계약 서비스, 확인일 |
+실행 버전과 최신 게시 버전 일치, 추가 허용 6개 확인. 아래는 직접 요청한 경로의 결과다. 이전 403 기록은 과거 환경에 해당한다.
+
+| 공식 경로 | 응답 및 확인 범위 |
+|---|---|
+| [TJ 반주곡 검색](https://www.tjmedia.com/song/accompaniment_search) | 200. 공개 GET 폼의 일본곡 JPN, 곡제목 1, searchTxt로 원제 조회. 星空のSpica와 innocent starter는 가수와 곡번호 확인. 微笑みのプルマージュ는 결과 없음. 기종별 적용 미확인. 하단 정책 목록에서 곡 DB 이용 허가나 공개 API 사양을 확인하지 못했다. |
+| [JOYSOUND 검색](https://www.joysound.com/web/search) | 200. 아래 3곡 모두 상세 페이지 200. 업소용 표준 버전의 배포 완료 및 X1·MAX GO 등 대응 표시 확인. innocent starter의 첫 항목은 본인 영상 버전이므로 표준 버전과 별도 대조했다. |
+| [가정용](https://living.joysound.com/) | 200. 세 곡 각각의 가정용 항목에서 JOYSOUND.TV Plus 배포와 PS4 및 PS5 하위 호환 표시 확인. [제품 안내](https://living.joysound.com/ps4/)와 [FAQ](https://living.joysound.com/ps4/faq/)상 일본 국내용 PS4 소프트웨어. PS5 전용판이나 한국 지원 근거는 없다. [신곡·순위](https://living.joysound.com/songs/)는 여러 서비스 공통이며 전체 목록이 아니다. |
+| www.joysound.tv | 503, 상위 연결 시간 초과. 제품 안내 링크로 교체했다. |
+| [일본 마네키네코](https://www.karaokemanekineko.jp/) | 200. 한국 링크는 manekineko.co.kr로 연결된다. 허용 목록 밖이라 접속하지 않았다. |
+| www.manekineko.kr | CONNECT 403. 한국 운영사와 지점 기종은 미확인이다. |
+
+[사이트 정책](https://www.joysound.com/web/s/pages/usage)의 무단 복제·변경 제한과 [회원 약관](https://www.joysound.com/web/s/pages/member) 제14조 제1항 (18)·(19)의 재배포·복제 제한을 확인했다. 검토한 각 서비스에서 자동 수집, 저장, 가공, 공개 재배포를 허용하는 API나 목록 계약은 확인하지 못했다. 개별 대조 결과와 링크만 기록하고 공식 원문, 신규 번호 및 목록은 앱에 저장하지 않았다. 실제 기기 재생은 시험하지 않았다.
 
 검색 결과 부재만으로 미수록 처리하지 않는다. 업소용과 가정용 번호, 일본과 한국 지점의 서비스 일치를 추정하지 않는다. 공개 API가 확인되지 않으면 운영사가 이용을 허가한 파일 또는 개별 확인 자료를 수동 검수해 JSON으로 편입한다. 허가 전에는 외부 직접 조회만 안내한다. 약관 문의 발송이나 계약은 별도 승인 후 진행한다.
 
@@ -29,13 +35,13 @@
 
 | 곡 | 아티스트 | 당시 표준 선곡 번호 | 곡 페이지 ID |
 |---|---|---|---|
-| 星空のSpica | 田村ゆかり | 162880 | 103351 |
-| 微笑みのプルマージュ | 田村ゆかり | 199149 | 232217 |
-| innocent starter | 水樹奈々 | 65127 | 46789 |
+| 星空のSpica | 田村ゆかり | 162880 | [103351](https://www.joysound.com/web/search/song/103351) |
+| 微笑みのプルマージュ | 田村ゆかり | 199149 | [232217](https://www.joysound.com/web/search/song/232217) |
+| innocent starter | 水樹奈々 | 65127 | [46789](https://www.joysound.com/web/search/song/46789) |
 
 ### TJ 및 후속 검증
 
-[번호책](https://github.com/Alfex4936/tj-media-karaoke-api), [KaraokeAPI](https://github.com/Hyper4j/KaraokeAPI), [tj-mcp](https://github.com/ara-hwang/tj-mcp)는 제3자 프로젝트다. 코드 공개와 운영사 데이터 재배포 허가를 구분하여 자료를 가져오지 않았다. tj-mcp 문서의 [검색 화면 후보](https://www.tjmedia.com/song/accompaniment_search)는 네트워크 적용 후 확인한다. 공식 API 사양과 이용 조건이 확인되기 전에는 자동 조회하지 않는다.
+[번호책](https://github.com/Alfex4936/tj-media-karaoke-api), [KaraokeAPI](https://github.com/Hyper4j/KaraokeAPI), [tj-mcp](https://github.com/ara-hwang/tj-mcp)는 제3자 프로젝트다. 코드 공개와 운영사 데이터 재배포 허가를 구분하여 자료를 가져오지 않았다. tj-mcp 문서의 [검색 화면 후보](https://www.tjmedia.com/song/accompaniment_search)는 위 새 환경에서 확인했다. 공식 API 사양과 이용 조건이 확인되기 전에는 자동 조회하지 않는다.
 
 ### 추가 비용 없는 협업
 

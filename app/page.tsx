@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { catalog, samples, services, search, type Service } from "./catalog";
 import { references, source, type Reference } from "./references";
+const tjSearch = "https://www.tjmedia.com/song/accompaniment_search";
 const library: Reference[] = [...catalog, ...references];
 export default function Home() {
   const [q, setQ] = useState(""),
@@ -74,7 +75,7 @@ export default function Home() {
         <b>
           {demo
             ? "가상 예시 · 실제 수록 정보 없음"
-            : "검증된 곡 " +
+            : "게시 가능한 검증곡 " +
               catalog.length +
               "개 · 참고곡 " +
               references.length +
@@ -94,15 +95,14 @@ export default function Home() {
       </section>
       {!demo && (
         <p>
-          참고곡은 현재 수록 미확인으로 서비스 필터에서 제외됩니다. 번역·독음은
-          검색용입니다.
+          서비스 필터에는 게시 허가를 확인한 곡만 표시합니다. 참고곡의 현재 수록 여부는 공식 링크에서 확인하세요.
         </p>
       )}
       <p role="status">{message}</p>
       {!rows.length && (
         <article>
           {!demo && service && !catalog.length
-            ? "공식 자료와 이용 조건을 확인 중입니다. 아직 수록 여부를 판단할 수 없습니다."
+            ? "게시 가능한 곡이 없습니다. 전체 탭에서 참고곡의 공식 링크를 이용하세요."
             : "조건에 맞는 곡이 없습니다."}
         </article>
       )}
@@ -124,17 +124,10 @@ export default function Home() {
           {s.history && (
             <aside>
               <b>JOYSOUND 표준 · 2020년 1월 30일 자료</b>
-              <p>당시 선곡 번호 · 현재 수록 미확인</p>
+              <p>당시 선곡 번호 · 현재 번호는 공식 상세에서 확인</p>
               <button onClick={() => copy(s.history!.standard)}>
                 {s.history.standard} 복사
               </button>{" "}
-              <a
-                href={
-                  "https://www.joysound.com/web/search/song/" + s.history.page
-                }
-              >
-                곡 상세 ↗
-              </a>{" "}
               <a href={source}>과거 기록 ↗</a>
             </aside>
           )}
@@ -144,7 +137,28 @@ export default function Home() {
               <p>기종·번호·현재 수록 미확인</p>
             </aside>
           )}
-          {!demo && <button onClick={() => copy(s.title)}>원제 복사</button>}
+          {!demo && (
+            <>
+              <button onClick={() => copy(s.title)}>원제 복사</button>
+              <p>
+                <a href={tjSearch + "?" + new URLSearchParams({
+                  nationType: "JPN",
+                  strType: "1",
+                  searchTxt: s.title,
+                })}>TJ 일본곡 검색 ↗</a>{" · "}
+                {s.history ? (
+                  <a href={"https://www.joysound.com/web/search/song/" + s.history.page}>
+                    JOYSOUND 업소용·가정용 상세 ↗
+                  </a>
+                ) : (
+                  <a href="https://www.joysound.com/web/search">JOYSOUND 검색 ↗</a>
+                )}
+              </p>
+              {s.history && (
+                <p>상세 페이지의 <span lang="ja">家庭用カラオケ</span>에서 JOYSOUND.TV Plus를 확인하세요. 일본 국내용이며 PS5는 PS4 하위 호환으로 실행합니다.</p>
+              )}
+            </>
+          )}
           {services.map((name) => {
             const l = s.listings[name];
             const n = l?.status === "수록" ? l.number : undefined;
@@ -152,7 +166,7 @@ export default function Home() {
               <div key={name}>
                 <section>
                   <b>{name}</b>
-                  {l?.status || "미확인"}
+                  {l?.status || (s.history && name !== "마네키네코 한국" ? "공식 링크 참조" : "미확인")}
                   {n && <button onClick={() => copy(n)}>{n} 복사</button>}
                 </section>
                 {l && "source" in l && (
@@ -170,9 +184,10 @@ export default function Home() {
         <br />
         공식 사이트에서 직접 확인
         <p>
-          <a href="https://www.tjmedia.com/">TJ미디어 ↗</a>　
+          <a href={tjSearch}>TJ 반주곡 검색 ↗</a>　
           <a href="https://www.joysound.com/web/search">JOYSOUND 검색 ↗</a>　
-          <a href="https://www.joysound.tv/">JOYSOUND.TV ↗</a>
+          <a href="https://living.joysound.com/ps4/">PS4·PS5 이용 안내 ↗</a>　
+          <a href="https://living.joysound.com/songs/">가정용 신곡·순위 ↗</a>
         </p>
       </footer>
     </main>
