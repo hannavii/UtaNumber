@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { validate, search, samples, catalog } from "../app/catalog.ts";
+const [a, b] = samples;
+const evidence = {
+  status: "수록",
+  source: "https://example.invalid",
+  checked: "2025-01-01",
+  permission: "test only",
+};
+const song = (listings, base = a) => ({
+  ...base,
+  id: "test-" + base.id,
+  listings,
+});
+for (const q of [
+  "青い夜",
+  "푸른밤",
+  "아오이 요루",
+  "月の駅",
+  "츠키노에키 푸른",
+])
+  test(q, () => assert.deepEqual(search(samples, q), [a]));
+test("no synthetic results in catalog", () =>
+  assert.ok(catalog.every((s) => !s.id.startsWith("demo-"))));
+test("platform isolation", () => {
+  const songs = validate([
+    song({
+      PS4: evidence,
+      PS5: {
+        status: "미수록",
+        source: evidence.source,
+        permission: "test",
+        checked: evidence.checked,
+      },
+      TJ: { status: "조회 실패" },
+    }),
+  ]);
+  assert.equal(search(songs, "", "PS4").length, 1);
+  for (const name of ["PS5", "마네키네코 한국", "TJ", "JOYSOUND 업소용"])
+    assert.deepEqual(search(songs, "", name), []);
+});
+test("reject unsupported claims", () => {
+  for (const listing of [
+    { ...evidence, permission: "" },
+    { ...evidence, checked: "2025-02-30" },
+    { ...evidence, source: "javascript:void(0)" },
+    { status: "미확인", number: "0" },
+    { ...evidence, status: "미수록", number: "0" },
+  ])
+    assert.throws(() => validate([song({ TJ: listing })]));
+  assert.throws(() => validate([song({ "마네키네코 한국": evidence })]));
+  assert.throws(() => validate(samples));
+});
+test("reject duplicate service number and duplicate song", () => {
+  const listing = { TJ: { ...evidence, number: "0" } };
+  assert.throws(() => validate([song(listing), song(listing, b)]), /번호/);
+  assert.throws(
+    () =>
+      validate([song(listing), song({ PS4: evidence }, { ...a, id: "other" })]),
+    /곡/,
+  );
+});
+test("branch evidence does not imply commercial catalog coverage", () => {
+  const entry = song({ "마네키네코 한국": { ...evidence, branch: "test" } });
+  assert.deepEqual(search(validate([entry]), "", "마네키네코 한국"), [entry]);
+  assert.deepEqual(search([entry], "", "JOYSOUND 업소용"), []);
+});
