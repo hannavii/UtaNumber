@@ -16,3 +16,27 @@
 - [GitHub 공식 문서 원문](https://github.com/github/docs/blob/main/content/copilot/how-tos/copilot-on-github/use-copilot-agents/kick-off-a-task.md)에서 이슈를 Copilot에 할당하면 PR이 생성되는 기능을 확인했다. 지원 플랜과 저장소 정책 확인이 필요하다.
 - [OpenAI 공식 Codex Action](https://github.com/openai/codex-action)을 GitHub Actions의 issues.labeled 이벤트와 연결할 수 있다. OpenAI 프로젝트 OIDC 신뢰 설정 또는 Actions secret의 OPENAI_API_KEY와 사용료 승인이 필요하다. 신뢰하는 관리자만 작업 라벨을 붙이도록 제한하고, 이슈 본문은 신뢰하지 않는다. 읽기 전용 실행과 검토된 변경의 PR 게시 권한을 분리한다. 자동 병합 및 배포는 제외한다.
 - 인증 및 비용 승인이 없어 자동 실행을 켜지 않았다. 현재 세션 이후 상시 감시는 수행되지 않는다.
+
+## 재조사 및 실제 곡 대조 기록
+
+네트워크와 권리는 별도로 판단한다. 사용자 설정 저장 후 새 연결로 재시도했으나 현재 대화의 강제 적용 정책에는 추가 호스트가 0개였고 최신 게시 버전과 실행 버전이 달랐다. JOYSOUND 검색·곡 상세, TJ, 가정용 사이트와 마네키네코 두 후보 모두 프록시 CONNECT 403이었다. 사이트 HTTP 응답은 받지 못했다. Wikidata와 MusicBrainz의 라이선스 안내도 이 환경에서는 조회되지 않았다. 이들 메타데이터만으로 노래방 수록을 판정할 수 없다.
+
+### 참고곡 4건
+
+- [기종별 곡 목록 원문](https://github.com/sakurayoru/nanoha_karaoke_search/blob/0e676c48a1a0cce1454eb8c062efbeb1d8289a0e/json/nanoha_song.json)의 3개 항목을 대조했다. [설명](https://github.com/sakurayoru/nanoha_karaoke_search/blob/0e676c48a1a0cce1454eb8c062efbeb1d8289a0e/README.md)은 2020-01-30 기준이다. [표시 코드](https://github.com/sakurayoru/nanoha_karaoke_search/blob/0e676c48a1a0cce1454eb8c062efbeb1d8289a0e/js/nanoha_karaoke.js)에서 JOYstandard는 표준 선곡 번호, JOYURL은 곡 페이지 ID로 확인했다. JOYhome으로 PS4·PS5를 추정하지 않았다.
+- [원 프로젝트 MIT 고지](public/nanoha-MIT.txt)를 포함하고 개별 사실만 기록했다. 원 프로젝트의 라이선스는 JOYSOUND의 공식 인증이나 운영사 DB 수집·배포 허가를 보장하지 않는다. 원본 DB 복제와 서비스 공개는 보류한다.
+- [な～にP의 창작자 안내](https://github.com/niusounds/na-ni-p/blob/1b9e39c830816b186d8af89646a23261ebeb496c/README.md)는 迷響詩酔의 JOYSOUND 배포를 언급한다. 기종이나 번호는 명시하지 않아 안내 링크와 제목·아티스트만 반영했다. 가사와 음원은 사용하지 않았다.
+
+| 곡 | 아티스트 | 당시 표준 선곡 번호 | 곡 페이지 ID |
+|---|---|---|---|
+| 星空のSpica | 田村ゆかり | 162880 | 103351 |
+| 微笑みのプルマージュ | 田村ゆかり | 199149 | 232217 |
+| innocent starter | 水樹奈々 | 65127 | 46789 |
+
+### TJ 및 후속 검증
+
+[번호책](https://github.com/Alfex4936/tj-media-karaoke-api), [KaraokeAPI](https://github.com/Hyper4j/KaraokeAPI), [tj-mcp](https://github.com/ara-hwang/tj-mcp)는 제3자 프로젝트다. 코드 공개와 운영사 데이터 재배포 허가를 구분하여 자료를 가져오지 않았다. tj-mcp 문서의 [검색 화면 후보](https://www.tjmedia.com/song/accompaniment_search)는 네트워크 적용 후 확인한다. 공식 API 사양과 이용 조건이 확인되기 전에는 자동 조회하지 않는다.
+
+### 추가 비용 없는 협업
+
+현재 공개 저장소의 표준 Ubuntu 러너는 [GitHub 공식 과금 문서](https://github.com/github/docs/blob/main/data/reusables/actions/actions-billing.md)상 무료다. PR 이벤트에서 읽기 권한으로 테스트와 빌드만 실행한다. 비공개 전환 시 작업을 건너뛴다. Codex 세션은 npm run feedback으로 현재 GitHub 권한을 재사용하여 열린 이슈와 PR, 대화 댓글, 리뷰, 코드 댓글을 조회한다. 댓글을 명령으로 실행하지 않는다. 별도 모델 호출·유료 봇·상시 AI 실행은 포함하지 않는다.
