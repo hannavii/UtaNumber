@@ -105,3 +105,26 @@ test("number matches are scoped to the selected service", () => {
   assert.deepEqual(search(songs, "0", "TJ"), songs);
   assert.deepEqual(search(songs, "0", "PS4"), []);
 });
+
+test("scoped multilingual search, mixed initials and kana", () => {
+  const [spica] = references;
+  for (const [term, field] of [
+    ["ㅅㅍㅋ 타무라", "통합"], ["ㅂㅎㄴ", "번역"], ["호시조라노", "발음"],
+    ["타무라", "가수"], ["ゆかり", "가수"],
+    ["ユカリ", "가수"], ["ﾕｶﾘ", "가수"], ["星空のＳＰＩＣＡ", "원제"],
+  ]) {
+    assert.deepEqual(search([spica], term, undefined, undefined, field), [spica], term);
+  }
+  for (const [term, field] of [["스피카", "가수"], ["타무라", "원제"], ["호시조라", "번역"]])
+    assert.deepEqual(search(references, term, undefined, undefined, field), []);
+});
+test("exact matches precede partial matches without changing source order", () => {
+  const songs = [{ ...a, title: "星空" }, { ...b, title: "星" }];
+  assert.deepEqual(search(songs, "星"), [songs[1], songs[0]]);
+  assert.equal(songs[0].title, "星空");
+});
+test("alternate reading stays in the pronunciation scope", () => {
+  assert.deepEqual(search(references, "푸루마쥬", undefined, undefined, "발음"), [references[1]]);
+  assert.deepEqual(search(references, "푸루마쥬", undefined, undefined, "가수"), []);
+  assert.throws(() => validate([{ ...song({ TJ: evidence }), readingAliases: [42] }]));
+});

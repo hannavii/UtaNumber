@@ -9,7 +9,8 @@ export type Reference = Song & {
 };
 const yukari = {
   artist: "田村ゆかり",
-  aliases: ["타무라 유카리", "다무라 유카리", "Tamura Yukari"],
+  aliases: [],
+  artistAliases: ["타무라 유카리", "다무라 유카리", "Tamura Yukari"],
 };
 export const references: Reference[] = [
   {
@@ -27,7 +28,7 @@ export const references: Reference[] = [
     translation: "미소의 깃털",
     reading: "호호에미노 푸루마주",
     ...yukari,
-    aliases: [...yukari.aliases, "호호에미노 푸루마쥬"],
+    readingAliases: ["호호에미노 푸루마쥬"],
     listings: {},
     history: { standard: "199149", page: "232217" },
   },
@@ -37,7 +38,8 @@ export const references: Reference[] = [
     translation: "순수한 시작자",
     reading: "이노센트 스타터",
     artist: "水樹奈々",
-    aliases: ["미즈키 나나", "Mizuki Nana"],
+    aliases: [],
+    artistAliases: ["미즈키 나나", "Mizuki Nana"],
     listings: {},
     history: { standard: "65127", page: "46789" },
   },
@@ -47,7 +49,8 @@ export const references: Reference[] = [
     translation: "",
     reading: "",
     artist: "な～にP",
-    aliases: ["나니P"],
+    aliases: [],
+    artistAliases: ["나니P"],
     listings: {},
     announcement:
       "https://github.com/niusounds/na-ni-p/blob/1b9e39c830816b186d8af89646a23261ebeb496c/README.md",

@@ -23,12 +23,15 @@ export type Song = {
   reading: string;
   artist: string;
   aliases: string[];
+  artistAliases?: string[];
+  readingAliases?: string[];
   listings: Partial<Record<Service, Listing>>;
 };
 export function normalize(s: string) {
   return s
     .normalize("NFKC")
     .toLowerCase()
+    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96))
     .replace(/[\s\p{P}]/gu, "");
 }
 export function validate(songs: Song[]) {
@@ -45,6 +48,9 @@ export function validate(songs: Song[]) {
       typeof s.reading !== "string" ||
       !Array.isArray(s.aliases) ||
       !s.aliases.every((x) => typeof x === "string") ||
+      [s.artistAliases, s.readingAliases].some((list) =>
+        list !== undefined && (!Array.isArray(list) ||
+          !list.every((x) => typeof x === "string"))) ||
       !normalize(s.title) ||
       !normalize(s.artist) ||
       ids.has(s.id) ||
@@ -91,33 +97,53 @@ export function validate(songs: Song[]) {
   }
   return songs;
 }
+export const scopes = ["통합", "원제", "번역", "발음", "가수"] as const;
+export type Scope = (typeof scopes)[number];
+
+// NFKC converts compatibility jamo to leading consonants.
+function initials(value: string) {
+  return value.replace(/[가-힣]/g, (c) =>
+    String.fromCharCode(0x1100 + Math.floor((c.charCodeAt(0) - 0xac00) / 588)),
+  );
+}
+
 export function search<T extends Song>(
   songs: T[],
   query: string,
   service?: Service,
   extra?: (s: T) => string[],
+  scope: Scope = "통합",
 ) {
   const words = query.trim().split(/\s+/).map(normalize).filter(Boolean);
   if (query.trim() && !words.length) return [];
-  return songs.filter((s) => {
-    const fields = [
-      s.title,
-      s.translation,
-      s.reading,
-      s.artist,
-      ...s.aliases,
+  const ranked: { song: T; score: number }[] = [];
+  for (const s of songs) {
+    if (service && s.listings[service]?.status !== "수록") continue;
+    const fields = {
+      원제: [s.title],
+      번역: [s.translation],
+      발음: [s.reading, ...(s.readingAliases ?? [])],
+      가수: [s.artist, ...(s.artistAliases ?? [])],
+    };
+    const values = scope === "통합" ? [
+      ...Object.values(fields).flat(), ...s.aliases,
       ...Object.entries(s.listings).flatMap(([key, l]) =>
         (!service || service === key) && l.status === "수록" && l.number
-          ? [l.number]
-          : [],
+          ? [l.number] : [],
       ),
       ...(extra?.(s) ?? []),
-    ].map(normalize);
-    return (
-      (!service || s.listings[service]?.status === "수록") &&
-      words.every((w) => fields.some((f) => f.includes(w)))
-    );
-  });
+    ] : fields[scope];
+    const keys = values.map(normalize).filter(Boolean);
+    const matches = words.every((w) => keys.some((k) =>
+      k.includes(w) || (/^[ᄀ-ᄒ]+$/u.test(w) && initials(k).includes(w)),
+    ));
+    if (matches) {
+      const phrase = words.join("");
+      const score = keys.includes(phrase) ? 2 : keys.some(k => k.startsWith(phrase)) ? 1 : 0;
+      ranked.push({ song: s, score });
+    }
+  }
+  return ranked.sort((a, b) => b.score - a.score).map(({ song }) => song);
 }
 import records from "./verified.json" with { type: "json" };
 export const catalog = validate(records as Song[]);
@@ -128,7 +154,8 @@ export const samples: Song[] = [
     translation: "푸른 밤",
     reading: "아오이 요루",
     artist: "月の駅",
-    aliases: ["츠키노에키", "달의 역"],
+    aliases: [],
+    artistAliases: ["츠키노에키", "달의 역"],
     listings: {},
   },
   {
@@ -137,7 +164,8 @@ export const samples: Song[] = [
     translation: "별의 편지",
     reading: "호시노 테가미",
     artist: "春色便",
-    aliases: ["하루이로빈"],
+    aliases: [],
+    artistAliases: ["하루이로빈"],
     listings: {},
   },
 ];

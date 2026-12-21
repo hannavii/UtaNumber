@@ -100,3 +100,32 @@ p[role="status"]:not(:empty) {
   padding: 12px;
   border-radius: 10px;
 }
+.scopes {
+  justify-content: flex-start;
+  margin-bottom: 12px;
+  gap: 4px;
+}
+.scopes button {
+  padding-inline: 10px;
+}
+.summary {
+  margin: 8px 0;
+}
+.summary button {
+  background: transparent;
+  border: none;
+  color: #5032ba;
+}
+small, details {
+  color: #514c70;
+}
+summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+details {
+  margin-bottom: 12px;
+}
+form input {
+  margin: 8px 0;
+}
