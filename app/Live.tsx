@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { tjVariants } from "./query";
+import { normalize } from "./catalog";
 import type { Result } from "./providers";
 type ResponseRow = Partial<Result> & { name: string; error?: string };
 export default function Live({
@@ -19,12 +21,19 @@ export default function Live({
   const korean = /[가-힣ㄱ-ㅎ]/.test(term);
   const query = chosen || (korean ? titles[0] : undefined) || term.trim();
   const active = useRef(false);
-  async function run(id?: string) {
+  const joyTitle = rows.find((r) => r.name === "JOYSOUND")?.hits?.[0]?.title;
+  const tjArtist = rows.find((r) => r.name === "TJ")?.hits?.[0]?.artist;
+  const joyArtist = rows.find((r) => r.name === "JOYSOUND")?.hits?.[0]?.artist;
+  const different =
+    tjArtist && joyArtist && normalize(tjArtist) !== normalize(joyArtist);
+
+  const [alternate, setAlternate] = useState("");
+  async function run(id?: string, tjOnly?: string) {
     if (active.current || !query) return;
     active.current = true;
     setBusy(true);
     remember();
-    if (!id) {
+    if (!id && !tjOnly) {
       setLabel(query);
       setRows([]);
     }
@@ -34,7 +43,7 @@ export default function Live({
         const response = await fetch("/api/search", {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-uta-search": "1" },
-          body: JSON.stringify({ provider, query: id || query }),
+          body: JSON.stringify({ provider, query: tjOnly || id || query }),
           cache: "no-store",
         });
         const data = await response.json();
@@ -45,7 +54,8 @@ export default function Live({
       setRows((old) => [...old.filter((r) => r.name !== name), row]);
     }
     try {
-      if (id) await request("detail", "선택한 버전");
+      if (tjOnly) await request("tj", "TJ");
+      else if (id) await request("detail", "선택한 버전");
       else await Promise.all([request("tj", "TJ"), request("joy", "JOYSOUND")]);
     } finally {
       active.current = false;
@@ -85,6 +95,9 @@ export default function Live({
         <p role="alert">조회할 검색어는 100자 이내로 입력하세요.</p>
       )}
       <small>
+        {korean &&
+          titles.length > 0 &&
+          "원제 후보를 확인하고 선택하세요. 번역과 발음 변환은 정확하지 않을 수 있습니다. "}
         조회 대상 · TJ 일본곡 제목, JOYSOUND 통합 검색. 결과는 저장하지
         않습니다.
         {korean &&
@@ -94,6 +107,12 @@ export default function Live({
       {rows.length > 0 && (
         <p>
           <b>{label}</b> · 공식 응답
+        </p>
+      )}
+      {different && (
+        <p className="warning">
+          첫 결과의 가수 표기가 다릅니다. TJ {tjArtist} · JOYSOUND {joyArtist}.
+          동명곡이나 커버인지 확인하세요.
         </p>
       )}
       {rows.map((r) => (
@@ -106,14 +125,27 @@ export default function Live({
               </a>
             )}
           </section>
+          {r.name === "TJ" &&
+            r.url &&
+            new URL(r.url).searchParams.get("searchTxt") !== label && (
+              <small>
+                TJ 검색어 · {new URL(r.url).searchParams.get("searchTxt")}
+              </small>
+            )}
           {r.error ||
             r.note ||
             (!r.hits?.length &&
               "표시할 번호 없음 · 미수록 여부는 알 수 없습니다.")}
+          {r.hits?.length && r.choices?.length ? (
+            <p>
+              첫 상세의 번호입니다. 다른 영상이나 가수는 아래에서 선택하세요.
+            </p>
+          ) : null}
           {r.hits?.map((h, i) => (
             <section className="hit" key={i}>
               <span>
                 <small>{h.kind}</small>
+                {h.version && <strong className="variant">{h.version}</strong>}
                 <br />
                 <a href={h.url} target="_blank" rel="noreferrer">
                   {h.title} ↗
@@ -124,6 +156,48 @@ export default function Live({
               <button onClick={() => copy(h.number)}>{h.number} 복사</button>
             </section>
           ))}
+          {r.name === "TJ" &&
+            !r.hits?.length &&
+            joyTitle &&
+            joyTitle !== label &&
+            joyTitle.length <= 100 && (
+              <button disabled={busy} onClick={() => run(undefined, joyTitle)}>
+                TJ에서 ‘{joyTitle}’ 조회
+              </button>
+            )}
+          {r.name === "TJ" &&
+            !r.hits?.length &&
+            r.url &&
+            tjVariants(label).map((t) => (
+              <button key={t} disabled={busy} onClick={() => run(undefined, t)}>
+                TJ 대체 검색 · {t}
+              </button>
+            ))}
+          {r.name === "TJ" && (
+            <details>
+              <summary>TJ만 다른 표기로 다시 찾기</summary>
+              <label>
+                짧은 제목이나 표기 변형
+                <input
+                  maxLength={100}
+                  value={alternate}
+                  onChange={(e) => setAlternate(e.target.value)}
+                />
+              </label>
+              <button
+                disabled={busy || !alternate.trim()}
+                onClick={() => run(undefined, alternate.trim())}
+              >
+                TJ 다시 조회
+              </button>
+              {r.url && (
+                <p>
+                  현재 TJ 검색어 ·{" "}
+                  {new URL(r.url).searchParams.get("searchTxt")}
+                </p>
+              )}
+            </details>
+          )}
           {r.hits?.some((h) => h.kind.startsWith("PS")) && (
             <small>
               일본용 JOYSOUND.TV Plus → 검색 → 선곡 번호(選曲番号). PS5는 하위
@@ -132,7 +206,9 @@ export default function Live({
           )}
           {r.choices?.length ? (
             <details>
-              <summary>다른 검색 결과에서 번호 확인</summary>
+              <summary>
+                다른 버전·가수 {r.choices.length}건에서 번호 확인
+              </summary>
               {r.choices.map((c) => (
                 <button key={c.id} disabled={busy} onClick={() => run(c.id)}>
                   {c.title} · {c.artist}

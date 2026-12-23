@@ -1,9 +1,11 @@
+import { versionLabel, titleRank } from "./versions.ts";
 import { load } from "cheerio";
 import { EnvHttpProxyAgent, fetch } from "undici";
 export type Hit = {
   title: string;
   artist: string;
   number: string;
+  version?: string;
   kind: "TJ" | "JOYSOUND 업소용" | "PS4" | "PS4 · PS5 하위 호환";
   url: string;
 };
@@ -58,7 +60,13 @@ export function tjRows(html: string, url: string): Hit[] {
   const hits: Hit[] = [];
   $("ul.grid-container.list").each((_, row) => {
     const number = $(row).find(".pos-type .num2").text().trim();
-    const title = clean($(row).find(".title3 p").text()),
+    const title = clean(
+        $(row)
+          .find(".title3 p")
+          .toArray()
+          .map((p) => $(p).text())
+          .join(" "),
+      ),
       artist = clean($(row).find(".singer").text());
     if (title && artist && /^\d+$/.test(number))
       hits.push({ title, artist, number, kind: "TJ", url });
@@ -80,8 +88,23 @@ export const tj: Provider = {
     })
       .toString()
       .replaceAll("+", "%20");
+    const hits = tjRows(await page(url), url.href);
+    const rank = (h: Hit) => {
+      const name = h.title
+        .replace(/^.*?전용곡\s*/, "")
+        .normalize("NFKC")
+        .toLowerCase();
+      const term = q.normalize("NFKC").toLowerCase();
+      return name === term
+        ? 0
+        : name.split("(")[0].trim() === term
+          ? 1
+          : name.startsWith(term)
+            ? 2
+            : 3;
+    };
     return {
-      hits: tjRows(await page(url), url.href),
+      hits: hits.sort((a, b) => rank(a) - rank(b)),
       choices: [],
       url: url.href,
     };
@@ -100,7 +123,12 @@ export function joyChoices(html: string) {
     if (id && title && artist && !choices.some((c) => c.id === id))
       choices.push({ id, title, artist });
   });
-  if (!choices.length && !/0件|見つかりません/.test($("main").text()))
+  if (
+    !choices.length &&
+    !/曲一覧[（(]0件|曲[（(]0件|見つかりません/.test(
+      $("body").text().replace(/\s+/g, ""),
+    )
+  )
     throw Error("JOYSOUND 응답 형식 확인 필요");
   return choices;
 }
@@ -141,6 +169,7 @@ export function joyRows(html: string, url: string): Hit[] {
     });
   if (!hits.length) throw Error("배포 완료 및 지원 기종 확인 불가");
   const standard = clean($("h1").first().text());
+  for (const hit of hits) hit.version = versionLabel(hit.title, standard);
   return hits.sort(
     (a, b) =>
       Number(a.kind !== "JOYSOUND 업소용") -
@@ -164,12 +193,14 @@ export const joySearch: Provider = {
     const url = new URL(joy + "cross");
     url.search = new URLSearchParams({ match: "1", keyword: q }).toString();
     const choices = joyChoices(await page(url));
-    const same = (title: string) =>
-      title.normalize("NFKC").toLowerCase() ===
-      q.normalize("NFKC").toLowerCase();
-    choices.sort((a, b) => Number(same(b.title)) - Number(same(a.title)));
+    choices.sort((a, b) => titleRank(a.title, q) - titleRank(b.title, q));
     const result: Result = { hits: [], choices, url: url.href };
     if (!choices.length) return result;
+    if (/[가-힣]/.test(q) && titleRank(choices[0].title, q) === 2) {
+      result.note =
+        "제목이 일치하지 않습니다. 아래에서 원제와 가수를 확인하고 선택하세요.";
+      return result;
+    }
     // Follow only one detail per user action. Never enumerate the list.
     await new Promise((resolve) => setTimeout(resolve, 1600));
     try {

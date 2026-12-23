@@ -87,3 +87,60 @@ test("JOY page IDs, standard numbers and PS compatibility are distinct", () => {
   );
   assert.throws(() => joyRows(html.replaceAll("配信済み", "未定"), "test"));
 });
+
+import { suggest } from "../app/query.ts";
+import { titleRank, versionLabel } from "../app/versions.ts";
+test("version suffixes and official ordering survive display", () => {
+  assert.equal(
+    titleRank("sample (movie ver.)", "sample"),
+    titleRank("sample", "sample"),
+  );
+  assert.equal(versionLabel("A《アニメカラオケ》", "A"), "애니메이션 영상");
+  assert.equal(versionLabel("A《本人映像》", "A"), "본인 영상");
+  assert.equal(versionLabel("A《未分類》", "A"), "未分類");
+  assert.equal(versionLabel("A", "A"), "일반 반주");
+});
+test("song URL ID and numbers of different widths are independent", () => {
+  const nums = ["999", "0123", "12345", "654321", "0000012"];
+  const html =
+    '<div><h1>S</h1></div><a href="/web/search/artist/1">A</a>' +
+    nums
+      .map(
+        (n) =>
+          "<div><p>S</p><div><div><span>曲番号:</span>" +
+          n +
+          "</div>配信予定:配信済み</div>JOYSOUND X1</div>",
+      )
+      .join("");
+  assert.deepEqual(
+    joyRows(html, "https://www.joysound.com/web/search/song/42").map(
+      (h) => h.number,
+    ),
+    nums,
+  );
+});
+test("compose words and kana without song records or numbers", () => {
+  assert.deepEqual(suggest("작은 별의 노래", "번역"), [
+    "小さな星の歌",
+    "小さな星のうた",
+    "小さなほしの歌",
+  ]);
+  assert.equal(suggest("호시노 우타", "발음")[0], "星の歌");
+  assert(suggest("코코로", "발음").includes("こころ"));
+  assert.deepEqual(suggest("별의 낯선단어", "번역"), []);
+  assert.deepEqual(suggest("코코로", "가수"), []);
+  assert.deepEqual(suggest("123456", "통합"), []);
+});
+test("chorus clips retain the parent arrangement in the label", () => {
+  assert.equal(
+    versionLabel("[サビカラ]S (movie ver.)", "S"),
+    "영화 버전 · 후렴 버전",
+  );
+});
+import { tjVariants } from "../app/query.ts";
+test("TJ spelling suggestions do not replace the original search", () => {
+  assert.deepEqual(tjVariants("山ノ上"), ["山の上"]);
+  assert.deepEqual(tjVariants("明日は…"), ["明日は...", "明日は"]);
+  assert.deepEqual(tjVariants("ライトとメロディー"), ["ライト"]);
+  assert.deepEqual(tjVariants("テスト"), []);
+});

@@ -1,5 +1,6 @@
 "use client";
 import Live from "./Live";
+import { suggest } from "./query";
 import { Library } from "./Library";
 import { type Entry, type Backup, empty } from "./personal";
 import { transact, type Snapshot } from "./storage";
@@ -151,7 +152,7 @@ export default function Home() {
     const options = (service ? lookup(index, q, undefined, scope) : matches)
       .slice(0, 12)
       .map((s) => s.title);
-    if (q.trim() === "레몬") options.push("Lemon");
+    options.push(...suggest(q, scope));
     return options;
   }, [index, q, scope, matches, service]);
   useEffect(() => setLimit(20), [q, scope, mine, only, service, demo]);
