@@ -2,10 +2,11 @@
 import Live from "./Live";
 import { suggest } from "./query";
 import { Library } from "./Library";
-import { type Entry, type Backup, empty } from "./personal";
+import { entry, type Entry, type Backup, empty } from "./personal";
 import { transact, type Snapshot } from "./storage";
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
+  normalize,
   catalog,
   samples,
   services,
@@ -91,6 +92,30 @@ export default function Home() {
         },
         "",
       );
+  }
+  function bookmark(title: string, artist: string) {
+    try {
+      const old = songs.find(
+        (s) =>
+          normalize(s.title) === normalize(title) &&
+          normalize(s.artist) === normalize(artist),
+      );
+      const item = old ?? entry({ title, artist });
+      if (starSet.has(item.id)) {
+        setMessage("이미 즐겨찾기에 있습니다.");
+        return;
+      }
+      void save(
+        {
+          ...data,
+          songs: old ? songs : [...songs, item],
+          stars: [item.id, ...stars],
+        },
+        "개인 즐겨찾기에 추가했습니다. 번호는 저장하지 않았습니다.",
+      );
+    } catch {
+      setMessage("곡 등록에서 제목과 가수를 확인해 주세요.");
+    }
   }
   function remove(id: string) {
     if (!confirm("이 개인 곡과 해당 즐겨찾기·별칭을 삭제할까요?")) return;
@@ -228,6 +253,29 @@ export default function Home() {
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
+      {!demo && q.trim() && (
+        <div className="complete" aria-label="검색어 추천">
+          {[
+            ...new Set([
+              ...matches.slice(0, 5).map((m) => m.title),
+              ...recent.filter((t) => normalize(t).startsWith(normalize(q))),
+            ]),
+          ]
+            .filter((t) => t !== q)
+            .slice(0, 5)
+            .map((t) => (
+              <button
+                key={t}
+                onClick={() => {
+                  setScope("통합");
+                  setQ(t);
+                }}
+              >
+                {t}
+              </button>
+            ))}
+        </div>
+      )}
       {!demo && recent.length > 0 && (
         <details>
           <summary>최근 검색 · {recent.length}</summary>
@@ -257,6 +305,7 @@ export default function Home() {
           key={q + "|" + scope + "|" + titles.join("|")}
           term={q}
           titles={titles}
+          bookmark={bookmark}
           scope={scope}
           copy={copy}
           remember={remember}

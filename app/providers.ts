@@ -1,5 +1,5 @@
 import { versionLabel, titleRank } from "./versions.ts";
-import { plan, rank, phoneticVariants } from "./identify.ts";
+import { plan, rank, describe } from "./identify.ts";
 import { load } from "cheerio";
 import { EnvHttpProxyAgent, fetch } from "undici";
 export type Hit = {
@@ -12,7 +12,13 @@ export type Hit = {
 };
 export type Result = {
   hits: Hit[];
-  choices: { title: string; id: string; artist: string }[];
+  choices: {
+    title: string;
+    id: string;
+    artist: string;
+    reading?: string;
+    translation?: string;
+  }[];
   url: string;
   note?: string;
 };
@@ -240,8 +246,11 @@ function shared(q: string) {
   pending.set(q, job);
   return job;
 }
+function annotated(rows: Result["choices"]) {
+  return rows.map((row) => ({ ...row, ...describe(row.title) }));
+}
 export async function identify(term: string, scope: string, model: string) {
-  const options = plan(term, scope, model);
+  const options = scope === "직접" ? [term] : plan(term, scope, model);
   const first = options[0];
   if (!first)
     return {
@@ -250,34 +259,29 @@ export async function identify(term: string, scope: string, model: string) {
       keyword: "",
       note: "일본어 검색어를 만들지 못했습니다. 원제 일부를 입력해 보세요.",
     };
-  let keyword = first;
+  const keyword = first;
   if (scope === "가수") {
     const result = await cross(keyword, false, true);
     return {
       ...result,
       keyword,
       options,
-      choices: rank(result.choices, options, true),
+      choices: annotated(rank(result.choices, options, true)),
     };
   }
-  let result = await shared(keyword);
-  const shorter = first.slice(0, -1);
-  if (!result.choices.length) {
-    const retry =
-      scope === "번역"
-        ? options[1]
-        : phoneticVariants(term, first)[0] ||
-          (shorter.length >= 3 ? shorter : undefined);
-    if (retry && retry !== first) {
-      keyword = retry;
-      result = await shared(keyword);
-    }
-  }
+  const result = await shared(keyword);
+  if (
+    first.length >= 4 &&
+    !result.choices.length &&
+    scope !== "번역" &&
+    scope !== "직접"
+  )
+    options.splice(1, 0, first.slice(0, -1));
   return {
     ...result,
     keyword,
     options: options.slice(0, 8),
-    choices: rank(result.choices, options, false),
+    choices: annotated(rank(result.choices, options, false)),
   };
 }
 export const joySearch: Provider = {

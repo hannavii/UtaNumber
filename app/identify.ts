@@ -1,5 +1,8 @@
+import other from "../lexicon/other.json" with { type: "json" };
 import lexicon from "../lexicon/ja.json" with { type: "json" };
-import { phonetic, suggest } from "./query.ts";
+import prefixData from "../lexicon/prefix.json" with { type: "json" };
+import { splitReading, restore, known, latin, hiragana } from "./language.ts";
+import { koreanReading, phonetic, suggest } from "./query.ts";
 import type { Result } from "./providers.ts";
 
 const words: Record<string, string[]> = lexicon;
@@ -12,8 +15,25 @@ for (const forms of Object.values(words)) {
     else if (reading && !readings.has(form)) readings.set(form, reading);
   }
 }
-const read = (s: string) =>
-  s.replace(/[一-龯々]+/g, (k) => readings.get(k) ?? k);
+const read = (s: string) => splitReading(s, readings);
+const prefixes: Record<string, string[]> = prefixData;
+const gloss = new Map<string, string>();
+for (const [ko, forms] of Object.entries(words))
+  for (const ja of forms) {
+    if (!gloss.has(ja)) gloss.set(ja, ko);
+    else if (gloss.get(ja) !== ko) gloss.set(ja, "");
+  }
+const alternatives = new Map(other as [string, string[]][]);
+export function describe(title: string) {
+  const labels = [
+    ...new Set(
+      [read(title), ...(alternatives.get(title) ?? [])]
+        .map((r) => koreanReading(hiragana(r)))
+        .filter(Boolean),
+    ),
+  ];
+  return { reading: labels.join(" / "), translation: gloss.get(title) ?? "" };
+}
 type Path = { cost: number; forms: string[] };
 // Keep several complete segmentations. Never drop an unknown syllable.
 export function translate(input: string) {
@@ -28,7 +48,7 @@ export function translate(input: string) {
         (code - 0xac00) % 28 === 4
           ? key.slice(0, -1) + String.fromCharCode(code - 4) + "다"
           : "";
-      const terms =
+      const base =
         key === "의" && i
           ? ["の"]
           : Object.hasOwn(words, key)
@@ -36,12 +56,19 @@ export function translate(input: string) {
             : stem
               ? words[stem]
               : undefined;
-      if (!terms) continue;
+      const prefix = i === 0 && n < input.length ? prefixes[key] : undefined;
+      const terms = prefix ? [...prefix, ...(base ?? [])] : base;
+      if (!terms?.length) continue;
       for (const p of best) {
         paths[i + n].push({
           cost: p.cost + 1 + (n === 1 && key !== "의" ? 1 : 0),
           forms: p.forms
             .flatMap((prefix) => terms.map((t) => prefix + t))
+            .sort(
+              (a, b) =>
+                Number(known(b)) - Number(known(a)) ||
+                Number(/^[一-龯]+$/.test(b)) - Number(/^[一-龯]+$/.test(a)),
+            )
             .slice(0, 12),
         });
       }
@@ -58,15 +85,43 @@ export function phoneticVariants(term: string, sound: string) {
   const particle = term
     .normalize("NFKC")
     .replace(/오(?=\s+[가-힣])/g, "を")
-    .replace(/와(?=\s+[가-힣])/g, "は")
+    .replace(/[가와](?=\s+[가-힣])/g, "は")
     .replace(/\s/g, "")
     .replace(/[가-힣]+/g, (s) => phonetic(s) || s);
   const extended = sound
     .replace(/([ゅょ])(?=[^うん]|$)/g, "$1う")
     .replace(/([こごそぞとどのほもよろ])お/g, "$1う");
-  return [particle, extended].filter(
-    (t) => t !== sound && t.length <= 100 && !/[가-힣]/.test(t),
-  );
+  const variants: string[] = [];
+  if (
+    sound.length >= 4 &&
+    sound.length <= 12 &&
+    !/\s/.test(term) &&
+    /^[ぁ-ゖ]+$/.test(sound)
+  ) {
+    for (let i = sound.length - 1; i >= 2; i--) {
+      if (/[っんゃゅょ]/.test(sound[i]) || /[っん]/.test(sound[i - 1]))
+        continue;
+      variants.push(sound.slice(0, i) + "ー" + sound.slice(i));
+    }
+    if (sound.length >= 5)
+      variants.push(
+        sound.slice(0, 2) + "ー" + sound.slice(2, 3) + "ー" + sound.slice(3),
+      );
+  }
+  const original = term
+    .normalize("NFKC")
+    .replace(/[가-힣]+/g, (s) => restore(phonetic(s) || s))
+    .replace(/\s/g, "");
+  return [
+    ...new Set([
+      particle,
+      extended,
+      restore(sound),
+      original,
+      ...variants,
+      particle.replace(/([ゅょ])(?=[^うん]|$)/g, "$1う"),
+    ]),
+  ].filter((t) => t !== sound && t.length <= 100 && !/[가-힣]/.test(t));
 }
 export function plan(term: string, scope: string, model = "") {
   const input = term.normalize("NFKC").replace(/\s/g, "");
@@ -113,28 +168,49 @@ export function rank(
   choices: Result["choices"],
   queries: string[],
   artist: boolean,
+  requireMatch = false,
 ) {
-  const targets = queries.map(key).filter(Boolean);
+  const targets = [...new Set(queries.map(key).filter(Boolean))];
+  const variants = targets.map((t) => ({
+    t,
+    simple: loose(t),
+    roman: latin(t),
+  }));
   return choices
     .map((c, i) => {
-      const field = key(artist ? c.artist : c.title);
-      const reading = key(read(artist ? c.artist : c.title));
-      // Preserve provider order when kanji readings cannot be compared.
+      const value = artist ? c.artist : c.title;
+      const field = key(value),
+        reading = key(read(value));
+      const simple = loose(reading);
       let score = 0;
-      for (const t of targets) {
+      for (const { t, simple: q, roman } of variants) {
         if (field === t) score = 100;
-        else if (reading === t) score = Math.max(score, 90);
+        else if (reading === t || field === roman) score = Math.max(score, 94);
+        else if (simple === q && q.length >= 2) score = Math.max(score, 88);
         else if (
           t.length >= 3 &&
-          Math.abs(field.length - t.length) <= 1 &&
-          distance(t, field) === 1
+          [field, reading, simple].some(
+            (v) => Math.abs(v.length - t.length) <= 1 && distance(t, v) === 1,
+          )
         )
-          score = Math.max(score, 65);
-        else if (field.includes(t)) score = Math.max(score, 30);
+          score = Math.max(score, 68);
+        else if (t.length >= 2 && (field.includes(t) || reading.includes(t)))
+          score = Math.max(
+            score,
+            35 + (20 * t.length) / Math.max(t.length, reading.length),
+          );
       }
       if (/メドレー|サビカラ/.test(c.title)) score -= 15;
       return { c, score, i };
     })
+    .filter((x) => !requireMatch || x.score > 0)
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .map((x) => x.c);
+}
+function loose(s: string) {
+  return s
+    .normalize("NFD")
+    .replace(/[\u3099\u309aっ]/g, "")
+    .replace(/([おこそとのほもよろょゅ])う/g, "$1")
+    .replace(/を/g, "お");
 }

@@ -82,3 +82,11 @@
 - [국립국어원 한국어기초사전 변경본](lexicon/README.md)의 표제어 42,669개를 서버에서 사용한다. 완성되는 단어 분할을 비용순으로 제한하고 일본어 대역·읽기를 후보로 사용한다. 순위는 정규화한 문자 일치, 읽기 일치, 편집 거리 1, 부분 일치 순으로 부여하며 메들리·후렴에 감점을 준다. 동점은 사이트 순서다. 수록이나 번역을 보증하지 않는다.
 - [웹 번역 API 제안](https://github.com/webmachinelearning/translation-api)과 [LibreTranslate](https://github.com/LibreTranslate/LibreTranslate)를 비교했다. 전자는 사용 가능한 한국어→일본어 모델이 있을 때만 기기에서 실행한다. 미지원 기기와 다운로드가 필요한 환경에서는 로컬 어휘 분석과 음역으로 진행한다. 후자는 Argos 기반으로 직접 호스팅할 수 있지만 별도 모델 설치와 서비스 운영이 필요해 기본 의존성에서 제외했다. 무료 공용 번역 서버에 검색어를 보내지 않는다.
 - [MusicBrainz](https://github.com/metabrainz/musicbrainz-server) 녹음 제목·가수 식별자와 별칭은 교차 확인 후보이고 선곡 번호 출처는 아니다. 이 환경에서는 MusicBrainz 문서, iTunes 검색, Wikidata 및 VocaDB 호스트가 CONNECT 403으로 거절됐다. 실제 결과·호출 정책과 한국어 별칭 범위를 검증하지 못해 기본 요청 경로에서 제외했다. 연결을 허용한 환경에서 서비스별 사용 조건, 요청 한도 및 식별 헤더를 확인한 후 공식 제목과 가수 기준으로 품질을 비교해야 한다.
+
+## #13 · 모바일 비공개 호스팅 및 후보 평가
+
+- JOYSOUND [사이트 정책](https://www.joysound.com/web/s/pages/usage)의 복제·변경·전시·상영·전송 등 2차 이용 제한을 다시 확인했다. [TJ 공식 검색](https://www.tjmedia.com/song/accompaniment_search)의 공개 검색 폼도 자동 수집이나 서버 재전송을 허가한다는 근거가 아니다. 자동 수집을 수행하지 않았다. 호스팅 기본값은 직접 열기이며 JOYSOUND의 가사 내용은 출력하지 않는다.
+- TJ 일본곡에서 [제목 千本桜](https://www.tjmedia.com/song/accompaniment_search?nationType=JPN&strType=1&searchTxt=千本桜), [제목 일부 千本](https://www.tjmedia.com/song/accompaniment_search?nationType=JPN&strType=1&searchTxt=千本), [가수명 黒うさ](https://www.tjmedia.com/song/accompaniment_search?nationType=JPN&strType=2&searchTxt=黒うさ)를 개별 확인했다. 모두 결과 없음이다. 표기나 수록 여부를 확정할 수 없다.
+- [kuromoji](https://github.com/takuyaa/kuromoji.js)의 IPADIC 읽기 자료와 [WanaKana](https://github.com/WaniKani/WanaKana)를 사용한다. 발음·번역은 추정이며 미상 항목은 미확인으로 표시한다. [사전 및 변경 내역](lexicon/README.md)을 참고한다. MusicBrainz는 별칭 품질과 API 정책 검증 전까지, LibreTranslate는 별도 모델·서버 운영 검토 전까지 요청하지 않는다. 기기 번역은 이미 사용 가능한 모델만 사용한다.
+- #12의 결과 없음 자동 보정 요청을 제거했다. 첫 결과가 없을 때 다른 표기는 사용자가 선택한다. 가수 검색은 사용자가 요청한 가수의 공개 페이지 한 건만 추가로 확인한다. 제공처의 자동 조회·표시 조건과 전역 호출 제한을 확인하기 전 호스팅 중계 기능을 켜지 않는다.
+- [Next.js PWA 안내](https://github.com/vercel/next.js/blob/canary/docs/01-app/02-guides/progressive-web-apps.mdx), [호스팅 비교와 인증 설정](HOSTING.md)을 참고한다.

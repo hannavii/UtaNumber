@@ -19,7 +19,8 @@
     "papaparse": "^5.7.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "undici": "^8.14.1"
+    "undici": "^8.14.1",
+    "wanakana": "^5.3.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
@@ -27,6 +28,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "kuromoji": "^0.1.2",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "typescript": "^5.9.3"

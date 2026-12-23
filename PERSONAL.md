@@ -26,3 +26,7 @@ PC와 스마트폰 사이에 이미 신뢰할 수 있는 개인 연결이 있을
 1. 소스 폴더에서 Node 24로 `npm ci`, `npm run build`, `npm start`를 실행합니다. 대안으로 Docker Compose가 있는 PC에서는 `docker compose up --build`로 로컬에만 바인딩합니다.
 2. iOS 또는 무선 접속은 본인 기기만 허용한 사설망에서 [Tailscale Serve](https://tailscale.com/kb/1242/tailscale-serve)를 사용할 수 있습니다. 개인 무료 플랜 조건과 HTTPS 설정을 확인하고 두 기기의 계정 연결이 필요합니다. PC에서 `tailscale serve http://127.0.0.1:3000`으로 나온 HTTPS 주소를 휴대폰에서 엽니다. 사용 후 Ctrl+C로 종료합니다. Funnel, 공용 포트, 공개 배포는 사용하지 않습니다.
 3. 다른 기기나 주소로 옮길 때는 JSON 백업과 복원을 이용합니다. 사이트 자체의 로그인이나 기기 간 자동 동기화는 없습니다. 반드시 접속자를 본인으로 제한하세요. Docker를 썼다면 `docker compose down`으로 종료합니다.
+
+## PC 없이 스마트폰에서 사용
+
+[개인 호스팅 안내](HOSTING.md)를 참고하세요. 웹 버전은 인증과 공식 직접 링크가 기본입니다. ZIP은 PC에서만 실행하는 별도 빌드입니다. 웹 버전에서 다른 표기는 사용자가 직접 선택해야 조회됩니다.

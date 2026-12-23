@@ -173,6 +173,10 @@ for (const line of [
   "캬 큐 쿄 きゃきゅきょ",
   "료 류 랴 りょりゅりゃ",
   "주 じゅ",
+  "쯔 쓰 つす",
+  "까 끼 꾸 께 꼬 かきくけこ",
+  "또 따 떼 뜨 띠 とたてつち",
+
   "그 드 브 프 트 애 패 배 개 내 대 래 매 새 태 해 ぐどぶぷとえぺべげねでれめせてへ",
   "묘 먀 뮤 みょみゃみゅ",
   "차 추 초 ちゃちゅちょ",
@@ -254,4 +258,36 @@ export function tjVariants(term: string) {
     term.split(/[・…（(]|(?<=[ァ-ヶー])と(?=[ァ-ヶー])/u)[0],
   ];
   return [...new Set(alternatives.filter((s) => s !== term && s.length >= 3))];
+}
+
+const hangul = new Map<string, string>();
+for (const [ko, ja] of kana) if (!hangul.has(ja)) hangul.set(ja, ko);
+// Approximation only. Do not invent a reading for unmapped kanji.
+export function koreanReading(hira: string) {
+  if (/[一-龯々]/.test(hira) || !/[ぁ-ゖ]/.test(hira)) return "";
+  let out = "";
+  for (let i = 0; i < hira.length; i++) {
+    const pair = hangul.get(hira.slice(i, i + 2));
+    if (pair) {
+      out += pair;
+      i++;
+      continue;
+    }
+    const c = hira[i];
+    if (c === "ー") continue;
+    if (
+      (c === "ん" || c === "っ") &&
+      /[가-힣]$/.test(out) &&
+      (out.charCodeAt(out.length - 1) - 0xac00) % 28 === 0
+    ) {
+      out =
+        out.slice(0, -1) +
+        String.fromCharCode(
+          out.charCodeAt(out.length - 1) + (c === "ん" ? 4 : 19),
+        );
+      continue;
+    }
+    out += hangul.get(c) ?? (c === "を" ? "오" : c);
+  }
+  return /[ぁ-ゖ]/.test(out) ? "" : out;
 }

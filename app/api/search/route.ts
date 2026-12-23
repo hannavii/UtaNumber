@@ -1,16 +1,32 @@
+import { plan, describe } from "../../identify";
 import { identify, tj, joySearch, detail } from "../../providers";
+import { access, privateMode } from "../../access";
+export const maxDuration = 45;
 export const runtime = "nodejs";
 export async function POST(req: Request) {
   const headers = { "Cache-Control": "private, no-store" };
   const reply = (body: unknown, status = 200) =>
     Response.json(body, { headers, status });
+  const denied = access(req);
+  if (denied) return denied;
+  if (Number(req.headers.get("content-length")) > 2048)
+    return reply({ error: "요청이 너무 큽니다." }, 413);
   if (
     req.headers.get("x-uta-search") !== "1" ||
     req.headers.get("sec-fetch-site") === "cross-site"
   )
     return reply({ error: "잘못된 요청" }, 403);
   try {
-    const { provider, query, scope, model } = await req.json();
+    const text = await req.text();
+    if (Buffer.byteLength(text) > 2048)
+      return reply({ error: "요청이 너무 큽니다." }, 413);
+    let body;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return reply({ error: "잘못된 형식" }, 400);
+    }
+    const { provider, query, scope, model } = body ?? {};
     const source =
       provider === "tj"
         ? tj
@@ -26,6 +42,27 @@ export async function POST(req: Request) {
       query.length > 100
     )
       return reply({ error: "검색어를 1~100자로 입력하세요." }, 400);
+    if (privateMode() && process.env.UTA_ALLOW_LIVE !== "1") {
+      const note =
+        "개인 서버의 공식 조회가 꺼져 있습니다. 표기를 선택하고 공식 사이트에서 직접 확인하세요.";
+      if (source) return reply({ error: note }, 403);
+      const options =
+        scope === "직접"
+          ? [query.trim()]
+          : plan(
+              query.trim(),
+              typeof scope === "string" ? scope : "통합",
+              typeof model === "string" && model.length <= 100 ? model : "",
+            ).slice(0, 10);
+      return reply({
+        choices: [],
+        options,
+        keyword: options[0] ?? "",
+        manual: true,
+        labels: options.map((title) => ({ title, ...describe(title) })),
+        note,
+      });
+    }
     if (!source)
       return reply(
         await identify(

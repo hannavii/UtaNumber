@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { DirectContext } from "./Install";
+import { useContext, useRef, useState } from "react";
 import { onDevice } from "./translator";
 import { tjVariants } from "./query";
 import { normalize } from "./catalog";
@@ -8,15 +9,18 @@ export default function Live({
   term,
   scope,
   titles,
+  bookmark,
   remember,
   copy,
 }: {
   term: string;
   scope: string;
   titles: string[];
+  bookmark: (title: string, artist: string) => void;
   remember: () => void;
   copy: (n: string) => void;
 }) {
+  const manual = useContext(DirectContext);
   const [rows, setRows] = useState<ResponseRow[]>([]),
     [busy, setBusy] = useState(false),
     [label, setLabel] = useState("");
@@ -35,6 +39,8 @@ export default function Live({
     choices: Result["choices"];
     options: string[];
     keyword: string;
+    manual?: boolean;
+    labels?: { title: string; translation: string; reading: string }[];
     note?: string;
     url?: string;
   }>();
@@ -44,7 +50,8 @@ export default function Live({
     found?.options[0] ||
     (korean ? titles[0] : undefined) ||
     term.trim();
-  async function find() {
+  const info = found?.labels?.find((i) => i.title === query);
+  async function find(alternative?: string) {
     if (active.current) return;
     active.current = true;
     setBusy(true);
@@ -54,26 +61,34 @@ export default function Live({
     setChosen("");
     try {
       const model =
-        scope === "번역" || scope === "통합" ? await onDevice(term) : "";
+        !alternative && (scope === "번역" || scope === "통합")
+          ? await onDevice(term)
+          : "";
       const response = await fetch("/api/search", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-uta-search": "1" },
         body: JSON.stringify({
           provider: "identify",
-          query: term,
-          scope,
+          query: alternative || term,
+          scope: alternative ? "직접" : scope,
           model,
         }),
       });
       const data = await response.json();
       if (!response.ok) throw Error(data.error);
+      if (alternative && found)
+        data.options = [...new Set([...data.options, ...found.options])];
       setFound(data);
     } catch (e) {
       setFound({
         choices: [],
         options: [],
         keyword: "",
-        note: e instanceof Error ? e.message : "원제 조회 실패",
+        note: navigator.onLine
+          ? e instanceof Error && /[가-힣]/.test(e.message)
+            ? e.message
+            : "원제 조회 실패 · 서버 연결을 확인하세요."
+          : "오프라인 · 네트워크를 확인하세요.",
       });
     } finally {
       active.current = false;
@@ -109,7 +124,9 @@ export default function Live({
         const data = await response.json();
         row = { ...data, name };
       } catch {
-        row.error = "개인용 서버에 연결할 수 없습니다.";
+        row.error = navigator.onLine
+          ? "서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
+          : "오프라인 · 네트워크를 확인하세요.";
       }
       setRows((old) => [...old.filter((r) => r.name !== name), row]);
     }
@@ -127,36 +144,50 @@ export default function Live({
   return (
     <aside className="live">
       <section>
-        <b>실시간 공식 조회</b>
+        <b>{manual ? "공식 사이트에서 찾기" : "실시간 공식 조회"}</b>
         {korean && scope !== "원제" && (
           <button
             className="primary"
             disabled={busy || term.length > 100}
-            onClick={find}
+            onClick={() => find()}
           >
             원제 찾기
           </button>
         )}
-        <button
-          className={korean ? "" : "primary"}
-          disabled={!query || busy || query.length > 100}
-          onClick={() => {
-            const candidate = found?.choices.find((c) => c.title === query);
-            if (
-              candidate &&
-              found?.choices.filter((c) => c.title === query).length === 1
-            )
-              void run(candidate.id, undefined, candidate.title);
-            else void run();
-          }}
-        >
-          {busy ? "조회 중…" : "번호 찾기"}
-        </button>
+        {manual ? (
+          <button disabled={!query || busy} onClick={() => copy(query)}>
+            검색어 복사
+          </button>
+        ) : (
+          <button
+            className={korean ? "" : "primary"}
+            disabled={!query || busy || query.length > 100 || found?.manual}
+            onClick={() => {
+              const candidate = found?.choices.find((c) => c.title === query);
+              if (
+                candidate &&
+                found?.choices.filter((c) => c.title === query).length === 1
+              )
+                void run(candidate.id, undefined, candidate.title);
+              else void run();
+            }}
+          >
+            {busy ? "조회 중…" : "번호 찾기"}
+          </button>
+        )}
       </section>
+      {busy && (
+        <p role="status">
+          {manual
+            ? "원제 후보를 찾고 있습니다."
+            : "검색 중 · 공식 사이트 응답을 기다리고 있습니다."}
+        </p>
+      )}
       {korean && scope !== "원제" && (
         <small>
-          원제 찾기 → JOYSOUND 곡명·가수를 확인하고 선택하면 두 서비스의 번호를
-          조회합니다. 번역과 발음은 검색 범위에서 선택하세요.{" "}
+          {manual
+            ? "원제를 고른 뒤 TJ 또는 JOYSOUND를 열어 번호를 확인하세요."
+            : "원제 찾기 → JOYSOUND 곡명·가수를 확인하고 선택하면 두 서비스의 번호를 조회합니다. 번역과 발음은 검색 범위에서 선택하세요."}{" "}
           <a
             href="https://github.com/hannavii/UtaNumber/tree/feat/verified-search/lexicon"
             target="_blank"
@@ -168,18 +199,32 @@ export default function Live({
       )}
       {found && (
         <div className="identified" aria-live="polite">
+          {!found.manual && found.options.length > 1 && (
+            <details>
+              <summary>다른 발음·표기로 후보 찾기</summary>
+              {[...new Set(found.options)]
+                .filter((t) => t !== found.keyword)
+                .map((t) => (
+                  <button key={t} disabled={busy} onClick={() => find(t)}>
+                    {t}
+                  </button>
+                ))}
+            </details>
+          )}
           {found.url && (
             <a href={found.url} target="_blank" rel="noreferrer">
               JOYSOUND · {found.keyword} ↗
             </a>
           )}
-          {found.keyword && found.options[0] !== found.keyword && (
-            <small>
-              {" "}
-              · ‘{found.options[0]}’ 제목 결과가 없어 표기를 바꿨습니다. 다른
-              곡일 수 있습니다.
-            </small>
-          )}
+          {!found.manual &&
+            found.keyword &&
+            found.options[0] !== found.keyword && (
+              <small>
+                {" "}
+                · ‘{found.options[0]}’ 제목 결과가 없어 표기를 바꿨습니다. 다른
+                곡일 수 있습니다.
+              </small>
+            )}
           <p>
             {found.note ||
               (!found.choices.length
@@ -193,6 +238,10 @@ export default function Live({
               onClick={() => run(c.id, undefined, c.title)}
             >
               {c.title} · {c.artist}
+              <small>
+                번역 후보 · {c.translation || "미확인"}　발음 추정 ·{" "}
+                {c.reading || "미확인"}
+              </small>
             </button>
           ))}
         </div>
@@ -221,20 +270,52 @@ export default function Live({
           </select>
         </label>
       ) : null}
+      {info && (
+        <small>
+          번역 후보 · {info.translation || "미확인"}　발음 추정 ·{" "}
+          {info.reading || "미확인"}
+        </small>
+      )}
+      {query && query.length <= 100 && (
+        <nav aria-label="공식 사이트 직접 검색">
+          <a
+            target="_blank"
+            rel="noreferrer"
+            href={
+              "https://www.tjmedia.com/song/accompaniment_search?nationType=JPN&strType=1&searchTxt=" +
+              encodeURIComponent(query)
+            }
+          >
+            TJ 직접 열기 ↗
+          </a>
+          <a
+            target="_blank"
+            rel="noreferrer"
+            href={
+              "https://www.joysound.com/web/search/cross?match=1&keyword=" +
+              encodeURIComponent(query)
+            }
+          >
+            JOYSOUND 직접 열기 ↗
+          </a>
+        </nav>
+      )}
       {query.length > 100 && (
         <p role="alert">조회할 검색어는 100자 이내로 입력하세요.</p>
       )}
-      <small>
-        {korean &&
-          titles.length > 0 &&
-          "원제 후보를 확인하고 선택하세요. 번역과 발음 변환은 정확하지 않을 수 있습니다. "}
-        조회 대상 · TJ 일본곡 제목, JOYSOUND 통합 검색. 결과는 저장하지
-        않습니다.
-        {korean &&
-          !titles.length &&
-          !found &&
-          " 연결된 원제가 없으면 ‘원제 찾기’를 먼저 사용하세요."}
-      </small>
+      {!manual && (
+        <small>
+          {korean &&
+            titles.length > 0 &&
+            "원제 후보를 확인하고 선택하세요. 번역과 발음 변환은 정확하지 않을 수 있습니다. "}
+          조회 대상 · TJ 일본곡 제목, JOYSOUND 통합 검색. 결과는 저장하지
+          않습니다.
+          {korean &&
+            !titles.length &&
+            !found &&
+            " 연결된 원제가 없으면 ‘원제 찾기’를 먼저 사용하세요."}
+        </small>
+      )}
       {rows.length > 0 && (
         <p>
           <b>{label}</b> · 공식 응답
@@ -263,6 +344,7 @@ export default function Live({
                 TJ 검색어 · {new URL(r.url).searchParams.get("searchTxt")}
               </small>
             )}
+          {r.error && <span role="alert">조회 중단 · </span>}
           {r.error ||
             r.note ||
             (!r.hits?.length &&
@@ -272,6 +354,13 @@ export default function Live({
               첫 상세의 번호입니다. 다른 영상이나 가수는 아래에서 선택하세요.
             </p>
           ) : null}
+          {r.name === "JOYSOUND" && r.hits?.[0]?.artist && (
+            <button
+              onClick={() => bookmark(r.hits![0].title, r.hits![0].artist)}
+            >
+              ☆ 제목·가수 즐겨찾기
+            </button>
+          )}
           {r.hits?.map((h, i) => (
             <section className="hit" key={i}>
               <span>
@@ -343,6 +432,10 @@ export default function Live({
               {r.choices.map((c) => (
                 <button key={c.id} disabled={busy} onClick={() => run(c.id)}>
                   {c.title} · {c.artist}
+                  <small>
+                    번역 후보 · {c.translation || "미확인"}　발음 추정 ·{" "}
+                    {c.reading || "미확인"}
+                  </small>
                 </button>
               ))}
             </details>

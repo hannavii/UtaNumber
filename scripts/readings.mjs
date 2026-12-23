@@ -1,0 +1,57 @@
+// Derive readings and vowel-length alternatives from IPADIC, not song data.
+import { readFileSync, writeFileSync, copyFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+const data = (name) =>
+  gunzipSync(readFileSync("node_modules/kuromoji/dict/" + name + ".dat.gz"));
+const features = data("tid_pos"),
+  index = data("tid");
+const alternatives = new Map();
+const terms = new Map(),
+  loan = new Map();
+for (let i = 0; i + 10 <= index.length; i += 10) {
+  const offset = index.readUInt32LE(i + 6);
+  const cols = features
+    .toString("utf8", offset, features.indexOf(0, offset))
+    .split(",");
+  const word = cols[0],
+    kana = cols[8],
+    cost = index.readInt16LE(i + 4);
+  if (!kana || !/^[ァ-ヶー]+$/.test(kana)) continue;
+  let map = terms,
+    key = word;
+  if (/^[ァ-ヶー]+$/.test(word) && word.includes("ー")) {
+    map = loan;
+    key = word.replaceAll("ー", "");
+  } else if (
+    !/[一-龯々]/.test(word) ||
+    word.length > 9 ||
+    (cols[5] !== "*" && cols[6] !== "基本形")
+  )
+    continue;
+  if (map === terms && map.has(key) && map.get(key).kana !== kana) {
+    const list = alternatives.get(key) ?? new Set();
+    list.add(map.get(key).kana);
+    list.add(kana);
+    alternatives.set(key, list);
+  }
+  if (!map.has(key) || map.get(key).cost > cost) map.set(key, { cost, kana });
+}
+for (const [name, map] of [
+  ["ipa", terms],
+  ["long", loan],
+]) {
+  const rows = Array.from(map, ([word, { kana }]) => word + " " + kana);
+  console.log(name, rows.length);
+  writeFileSync(
+    "lexicon/" + name + ".json",
+    JSON.stringify(rows.join("\n")) + "\n",
+  );
+}
+copyFileSync("node_modules/kuromoji/NOTICE.md", "lexicon/IPADIC-NOTICE.md");
+
+writeFileSync(
+  "lexicon/other.json",
+  JSON.stringify(
+    Array.from(alternatives, ([k, v]) => [k, [...v].slice(0, 4)]),
+  ) + "\n",
+);
