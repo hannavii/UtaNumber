@@ -1,6 +1,6 @@
 import "./style.css";
 import { connection } from "next/server";
-import { privateMode } from "./access";
+import { servicesEnabled } from "./access";
 import Install, { DirectMode } from "./Install";
 export const viewport = { themeColor: "#5032ba" };
 export const metadata = {
@@ -17,11 +17,7 @@ export default async function Layout({
   return (
     <html lang="ko">
       <body>
-        <DirectMode
-          enabled={privateMode() && process.env.UTA_ALLOW_LIVE !== "1"}
-        >
-          {children}
-        </DirectMode>
+        <DirectMode enabled={servicesEnabled()}>{children}</DirectMode>
         <footer>
           <Install />
         </footer>

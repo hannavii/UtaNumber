@@ -1,3 +1,4 @@
+import { LimitError, permit, pauseFor } from "./limit.ts";
 import { versionLabel, titleRank } from "./versions.ts";
 import { plan, rank, describe } from "./identify.ts";
 import { load } from "cheerio";
@@ -27,39 +28,43 @@ export interface Provider {
 }
 const dispatcher = new EnvHttpProxyAgent();
 const joy = "https://www.joysound.com/web/search/";
-const last = new Map<string, number>();
 async function page(url: URL) {
-  const host = url.hostname;
-  const wait = (last.get(host) ?? 0) - Date.now();
-  if (wait > 0 && wait <= 1500)
-    await new Promise((resolve) => setTimeout(resolve, wait + 10));
-  // Recheck after waiting so concurrent callers cannot overtake a cooldown.
-  if ((last.get(host) ?? 0) > Date.now())
-    throw Error("잠시 후 다시 조회하세요.");
-  last.set(host, Date.now() + 1500);
-  const response = await fetch(url, {
-    dispatcher,
-    signal: AbortSignal.timeout(15000),
-    redirect: "error",
-    cache: "no-store",
-  });
-  if (response.status === 429 || response.status === 503) {
-    const retry = response.headers.get("retry-after");
-    const until =
-      retry && /^\d+$/.test(retry)
-        ? Date.now() + 1000 * Number(retry)
-        : Date.parse(retry ?? "");
-    last.set(
-      host,
-      Math.max(last.get(host) ?? 0, Date.now() + 60000, until || 0),
+  const done = await permit(url.hostname);
+  let pause = 0;
+  try {
+    const response = await fetch(url, {
+      dispatcher,
+      signal: AbortSignal.timeout(15000),
+      redirect: "error",
+      cache: "no-store",
+    });
+    pause = pauseFor(response.status, response.headers.get("retry-after"));
+    if (
+      !response.ok ||
+      !response.headers.get("content-type")?.includes("text/html")
+    ) {
+      await response.body?.cancel();
+      const seconds = Math.ceil(pause / 1000);
+      throw new LimitError(
+        "공식 페이지 응답 오류 " +
+          response.status +
+          (seconds ? " · " + seconds + "초 후 다시 시도하세요." : ""),
+        response.status === 429 ? 429 : 502,
+        seconds,
+      );
+    }
+    return await response.text();
+  } catch (e) {
+    if (e instanceof LimitError) throw e;
+    pause = Math.max(pause, 10000);
+    throw new LimitError(
+      "공식 사이트 연결 실패 · 10초 후 다시 시도하세요.",
+      502,
+      10,
     );
+  } finally {
+    await done(pause);
   }
-  if (
-    !response.ok ||
-    !response.headers.get("content-type")?.includes("text/html")
-  )
-    throw Error("공식 페이지 응답 오류 " + response.status);
-  return response.text();
 }
 const clean = (s: string) =>
   s
@@ -301,6 +306,7 @@ export const joySearch: Provider = {
       result.hits = (await detail.lookup(choices[0].id)).hits;
       result.choices.shift();
     } catch (err) {
+      if (err instanceof LimitError) throw err;
       result.note =
         err instanceof Error && /^(잠시|공식|배포)/.test(err.message)
           ? err.message

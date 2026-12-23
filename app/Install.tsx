@@ -49,12 +49,12 @@ export default function Install() {
   );
 }
 
-export const DirectContext = createContext(false);
+export const DirectContext = createContext({ tj: true, joy: true });
 export function DirectMode({
   enabled,
   children,
 }: {
-  enabled: boolean;
+  enabled: { tj: boolean; joy: boolean };
   children: React.ReactNode;
 }) {
   return (

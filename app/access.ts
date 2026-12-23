@@ -29,3 +29,11 @@ export function access(request: Request) {
     });
   return null;
 }
+
+export function servicesEnabled() {
+  const mode = privateMode() ? process.env.UTA_ALLOW_LIVE : "1";
+  return {
+    tj: mode === "1" || mode === "tj",
+    joy: mode === "1" || mode === "joy",
+  };
+}

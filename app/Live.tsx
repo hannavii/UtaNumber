@@ -1,5 +1,5 @@
 import { DirectContext } from "./Install";
-import { useContext, useRef, useState } from "react";
+import { useContext, useRef, useState, useEffect } from "react";
 import { onDevice } from "./translator";
 import { tjVariants } from "./query";
 import { normalize } from "./catalog";
@@ -20,7 +20,8 @@ export default function Live({
   remember: () => void;
   copy: (n: string) => void;
 }) {
-  const manual = useContext(DirectContext);
+  const enabled = useContext(DirectContext);
+  const manual = !enabled.tj && !enabled.joy;
   const [rows, setRows] = useState<ResponseRow[]>([]),
     [busy, setBusy] = useState(false),
     [label, setLabel] = useState("");
@@ -28,6 +29,14 @@ export default function Live({
   const korean = /[가-힣ㄱ-ㅎ]/.test(term);
 
   const active = useRef(false);
+  const resultStart = useRef<HTMLParagraphElement>(null);
+  const showNumbers = useRef(false);
+  useEffect(() => {
+    if (!busy && rows.length > 0 && showNumbers.current) {
+      showNumbers.current = false;
+      resultStart.current?.scrollIntoView({ block: "start" });
+    }
+  }, [busy, rows]);
   const joyTitle = rows.find((r) => r.name === "JOYSOUND")?.hits?.[0]?.title;
   const tjArtist = rows.find((r) => r.name === "TJ")?.hits?.[0]?.artist;
   const joyArtist = rows.find((r) => r.name === "JOYSOUND")?.hits?.[0]?.artist;
@@ -100,6 +109,7 @@ export default function Live({
     active.current = true;
     setBusy(true);
     remember();
+    showNumbers.current = Boolean(selected || (!id && !tjOnly));
     if (selected) {
       setChosen(selected);
       setLabel(selected);
@@ -109,6 +119,7 @@ export default function Live({
       setRows([]);
     }
     async function request(provider: string, name: string) {
+      if (provider === "tj" ? !enabled.tj : !enabled.joy) return;
       let row: ResponseRow = { name };
       try {
         const response = await fetch("/api/search", {
@@ -128,7 +139,10 @@ export default function Live({
           ? "서버에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
           : "오프라인 · 네트워크를 확인하세요.";
       }
-      setRows((old) => [...old.filter((r) => r.name !== name), row]);
+      setRows((old) => {
+        const rest = old.filter((r) => r.name !== name);
+        return name === "TJ" ? [row, ...rest] : [...rest, row];
+      });
     }
     try {
       if (selected)
@@ -144,7 +158,15 @@ export default function Live({
   return (
     <aside className="live">
       <section>
-        <b>{manual ? "공식 사이트에서 찾기" : "실시간 공식 조회"}</b>
+        <b>
+          {manual
+            ? "공식 사이트에서 찾기"
+            : enabled.tj && enabled.joy
+              ? "실시간 공식 조회"
+              : enabled.tj
+                ? "TJ 실시간 조회"
+                : "JOYSOUND 실시간 조회"}
+        </b>
         {korean && scope !== "원제" && (
           <button
             className="primary"
@@ -161,7 +183,7 @@ export default function Live({
         ) : (
           <button
             className={korean ? "" : "primary"}
-            disabled={!query || busy || query.length > 100 || found?.manual}
+            disabled={!query || busy || query.length > 100}
             onClick={() => {
               const candidate = found?.choices.find((c) => c.title === query);
               if (
@@ -187,7 +209,7 @@ export default function Live({
         <small>
           {manual
             ? "원제를 고른 뒤 TJ 또는 JOYSOUND를 열어 번호를 확인하세요."
-            : "원제 찾기 → JOYSOUND 곡명·가수를 확인하고 선택하면 두 서비스의 번호를 조회합니다. 번역과 발음은 검색 범위에서 선택하세요."}{" "}
+            : "원제 찾기에서 후보를 선택한 뒤 번호를 확인하세요. 번역과 발음은 검색 범위에서 선택하세요."}{" "}
           <a
             href="https://github.com/hannavii/UtaNumber/tree/feat/verified-search/lexicon"
             target="_blank"
@@ -308,8 +330,11 @@ export default function Live({
           {korean &&
             titles.length > 0 &&
             "원제 후보를 확인하고 선택하세요. 번역과 발음 변환은 정확하지 않을 수 있습니다. "}
-          조회 대상 · TJ 일본곡 제목, JOYSOUND 통합 검색. 결과는 저장하지
-          않습니다.
+          조회 대상 ·{" "}
+          {[enabled.tj && "TJ 일본곡 제목", enabled.joy && "JOYSOUND 통합 검색"]
+            .filter(Boolean)
+            .join(", ")}
+          . 결과는 저장하지 않습니다.
           {korean &&
             !titles.length &&
             !found &&
@@ -317,8 +342,8 @@ export default function Live({
         </small>
       )}
       {rows.length > 0 && (
-        <p>
-          <b>{label}</b> · 공식 응답
+        <p ref={resultStart} aria-live="polite">
+          <b>{label}</b> · 조회 결과
         </p>
       )}
       {different && (

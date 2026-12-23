@@ -1,6 +1,7 @@
+import { LimitError } from "../../limit";
 import { plan, describe } from "../../identify";
 import { identify, tj, joySearch, detail } from "../../providers";
-import { access, privateMode } from "../../access";
+import { access, servicesEnabled } from "../../access";
 export const maxDuration = 45;
 export const runtime = "nodejs";
 export async function POST(req: Request) {
@@ -42,10 +43,18 @@ export async function POST(req: Request) {
       query.length > 100
     )
       return reply({ error: "검색어를 1~100자로 입력하세요." }, 400);
-    if (privateMode() && process.env.UTA_ALLOW_LIVE !== "1") {
-      const note =
-        "개인 서버의 공식 조회가 꺼져 있습니다. 표기를 선택하고 공식 사이트에서 직접 확인하세요.";
-      if (source) return reply({ error: note }, 403);
+    const enabled = servicesEnabled();
+    if (provider === "tj" ? !enabled.tj : !enabled.joy) {
+      const note = enabled.tj
+        ? "원제 후보를 선택하고 TJ 번호를 조회하세요."
+        : enabled.joy
+          ? "TJ 조회가 꺼져 있습니다."
+          : "개인 서버의 공식 조회가 꺼져 있습니다. 표기를 선택하고 공식 사이트에서 직접 확인하세요.";
+      if (source)
+        return reply(
+          { error: enabled.tj ? "JOYSOUND 조회가 꺼져 있습니다." : note },
+          403,
+        );
       const options =
         scope === "직접"
           ? [query.trim()]
@@ -73,6 +82,17 @@ export async function POST(req: Request) {
       );
     return reply(await source.lookup(query.trim()));
   } catch (err) {
+    if (err instanceof LimitError)
+      return Response.json(
+        { error: err.message },
+        {
+          status: err.status,
+          headers: {
+            ...headers,
+            ...(err.seconds ? { "Retry-After": String(err.seconds) } : {}),
+          },
+        },
+      );
     return reply(
       {
         error:
