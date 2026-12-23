@@ -54,7 +54,7 @@ for (const file of Object.keys({
     folder = dirname(folder);
   }
 }
-let notices = "";
+let notices = read("lexicon/README.md") + "\n";
 for (const folder of packages) {
   for (const f of readdirSync(folder).filter((f) =>
     /^(license|licence|notice|copying)(\.|$)/i.test(f),

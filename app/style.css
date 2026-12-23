@@ -283,3 +283,17 @@ p[role="status"]:not(:empty) {
   color: #754b00;
   border-radius: 8px;
 }
+.live .identified {
+  max-height: 18rem;
+  overflow: auto;
+}
+.identified button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+  margin-block: 6px;
+}
+.live > section {
+  flex-wrap: wrap;
+}

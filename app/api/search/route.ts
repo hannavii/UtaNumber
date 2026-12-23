@@ -1,4 +1,4 @@
-import { tj, joySearch, detail } from "../../providers";
+import { identify, tj, joySearch, detail } from "../../providers";
 export const runtime = "nodejs";
 export async function POST(req: Request) {
   const headers = { "Cache-Control": "private, no-store" };
@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   )
     return reply({ error: "잘못된 요청" }, 403);
   try {
-    const { provider, query } = await req.json();
+    const { provider, query, scope, model } = await req.json();
     const source =
       provider === "tj"
         ? tj
@@ -20,12 +20,20 @@ export async function POST(req: Request) {
             ? detail
             : null;
     if (
-      !source ||
+      (!source && provider !== "identify") ||
       typeof query !== "string" ||
       !query.trim() ||
       query.length > 100
     )
       return reply({ error: "검색어를 1~100자로 입력하세요." }, 400);
+    if (!source)
+      return reply(
+        await identify(
+          query.trim(),
+          typeof scope === "string" ? scope : "통합",
+          typeof model === "string" && model.length <= 100 ? model : "",
+        ),
+      );
     return reply(await source.lookup(query.trim()));
   } catch (err) {
     return reply(

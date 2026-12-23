@@ -1,15 +1,18 @@
 import { useRef, useState } from "react";
+import { onDevice } from "./translator";
 import { tjVariants } from "./query";
 import { normalize } from "./catalog";
 import type { Result } from "./providers";
 type ResponseRow = Partial<Result> & { name: string; error?: string };
 export default function Live({
   term,
+  scope,
   titles,
   remember,
   copy,
 }: {
   term: string;
+  scope: string;
   titles: string[];
   remember: () => void;
   copy: (n: string) => void;
@@ -19,7 +22,7 @@ export default function Live({
     [label, setLabel] = useState("");
   const [chosen, setChosen] = useState("");
   const korean = /[가-힣ㄱ-ㅎ]/.test(term);
-  const query = chosen || (korean ? titles[0] : undefined) || term.trim();
+
   const active = useRef(false);
   const joyTitle = rows.find((r) => r.name === "JOYSOUND")?.hits?.[0]?.title;
   const tjArtist = rows.find((r) => r.name === "TJ")?.hits?.[0]?.artist;
@@ -28,12 +31,65 @@ export default function Live({
     tjArtist && joyArtist && normalize(tjArtist) !== normalize(joyArtist);
 
   const [alternate, setAlternate] = useState("");
-  async function run(id?: string, tjOnly?: string) {
+  const [found, setFound] = useState<{
+    choices: Result["choices"];
+    options: string[];
+    keyword: string;
+    note?: string;
+    url?: string;
+  }>();
+  const query =
+    chosen ||
+    found?.choices[0]?.title ||
+    found?.options[0] ||
+    (korean ? titles[0] : undefined) ||
+    term.trim();
+  async function find() {
+    if (active.current) return;
+    active.current = true;
+    setBusy(true);
+    remember();
+    setRows([]);
+    setFound(undefined);
+    setChosen("");
+    try {
+      const model =
+        scope === "번역" || scope === "통합" ? await onDevice(term) : "";
+      const response = await fetch("/api/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-uta-search": "1" },
+        body: JSON.stringify({
+          provider: "identify",
+          query: term,
+          scope,
+          model,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error);
+      setFound(data);
+    } catch (e) {
+      setFound({
+        choices: [],
+        options: [],
+        keyword: "",
+        note: e instanceof Error ? e.message : "원제 조회 실패",
+      });
+    } finally {
+      active.current = false;
+      setBusy(false);
+    }
+  }
+  async function run(id?: string, tjOnly?: string, selected?: string) {
     if (active.current || !query) return;
     active.current = true;
     setBusy(true);
     remember();
-    if (!id && !tjOnly) {
+    if (selected) {
+      setChosen(selected);
+      setLabel(selected);
+      setRows([]);
+    } else if (!id && !tjOnly) {
       setLabel(query);
       setRows([]);
     }
@@ -43,7 +99,11 @@ export default function Live({
         const response = await fetch("/api/search", {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-uta-search": "1" },
-          body: JSON.stringify({ provider, query: tjOnly || id || query }),
+          body: JSON.stringify({
+            provider,
+            query:
+              provider === "tj" ? tjOnly || selected || query : id || query,
+          }),
           cache: "no-store",
         });
         const data = await response.json();
@@ -54,7 +114,9 @@ export default function Live({
       setRows((old) => [...old.filter((r) => r.name !== name), row]);
     }
     try {
-      if (tjOnly) await request("tj", "TJ");
+      if (selected)
+        await Promise.all([request("tj", "TJ"), request("detail", "JOYSOUND")]);
+      else if (tjOnly) await request("tj", "TJ");
       else if (id) await request("detail", "선택한 버전");
       else await Promise.all([request("tj", "TJ"), request("joy", "JOYSOUND")]);
     } finally {
@@ -66,15 +128,76 @@ export default function Live({
     <aside className="live">
       <section>
         <b>실시간 공식 조회</b>
+        {korean && scope !== "원제" && (
+          <button
+            className="primary"
+            disabled={busy || term.length > 100}
+            onClick={find}
+          >
+            원제 찾기
+          </button>
+        )}
         <button
-          className="primary"
+          className={korean ? "" : "primary"}
           disabled={!query || busy || query.length > 100}
-          onClick={() => run()}
+          onClick={() => {
+            const candidate = found?.choices.find((c) => c.title === query);
+            if (
+              candidate &&
+              found?.choices.filter((c) => c.title === query).length === 1
+            )
+              void run(candidate.id, undefined, candidate.title);
+            else void run();
+          }}
         >
           {busy ? "조회 중…" : "번호 찾기"}
         </button>
       </section>
-      {titles.length > 0 ? (
+      {korean && scope !== "원제" && (
+        <small>
+          원제 찾기 → JOYSOUND 곡명·가수를 확인하고 선택하면 두 서비스의 번호를
+          조회합니다. 번역과 발음은 검색 범위에서 선택하세요.{" "}
+          <a
+            href="https://github.com/hannavii/UtaNumber/tree/feat/verified-search/lexicon"
+            target="_blank"
+            rel="noreferrer"
+          >
+            국립국어원 한국어기초사전 가공 · CC BY-SA 2.0 KR
+          </a>
+        </small>
+      )}
+      {found && (
+        <div className="identified" aria-live="polite">
+          {found.url && (
+            <a href={found.url} target="_blank" rel="noreferrer">
+              JOYSOUND · {found.keyword} ↗
+            </a>
+          )}
+          {found.keyword && found.options[0] !== found.keyword && (
+            <small>
+              {" "}
+              · ‘{found.options[0]}’ 제목 결과가 없어 표기를 바꿨습니다. 다른
+              곡일 수 있습니다.
+            </small>
+          )}
+          <p>
+            {found.note ||
+              (!found.choices.length
+                ? "후보 없음 · 다른 표기로 조회하세요."
+                : "곡 선택 · 유사도순")}
+          </p>
+          {found.choices.map((c) => (
+            <button
+              key={c.id}
+              disabled={busy || c.title.length > 100}
+              onClick={() => run(c.id, undefined, c.title)}
+            >
+              {c.title} · {c.artist}
+            </button>
+          ))}
+        </div>
+      )}
+      {titles.length > 0 || found?.options.length ? (
         <label>
           조회할 원제
           <select
@@ -85,7 +208,14 @@ export default function Live({
             }}
             disabled={busy}
           >
-            {[...new Set([...titles, term.trim()])].map((t) => (
+            {[
+              ...new Set([
+                ...titles,
+                ...(found?.choices.map((c) => c.title) || []),
+                ...(found?.options || []),
+                term.trim(),
+              ]),
+            ].map((t) => (
               <option key={t}>{t}</option>
             ))}
           </select>
@@ -102,7 +232,8 @@ export default function Live({
         않습니다.
         {korean &&
           !titles.length &&
-          " 연결된 원제가 없어 입력한 한국어 그대로 조회합니다."}
+          !found &&
+          " 연결된 원제가 없으면 ‘원제 찾기’를 먼저 사용하세요."}
       </small>
       {rows.length > 0 && (
         <p>

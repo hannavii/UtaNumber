@@ -257,6 +257,7 @@ export default function Home() {
           key={q + "|" + scope + "|" + titles.join("|")}
           term={q}
           titles={titles}
+          scope={scope}
           copy={copy}
           remember={remember}
         />

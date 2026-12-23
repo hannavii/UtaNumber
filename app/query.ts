@@ -172,6 +172,13 @@ for (const line of [
   "쟈 쥬 죠 じゃじゅじょ",
   "캬 큐 쿄 きゃきゅきょ",
   "료 류 랴 りょりゅりゃ",
+  "주 じゅ",
+  "그 드 브 프 트 애 패 배 개 내 대 래 매 새 태 해 ぐどぶぷとえぺべげねでれめせてへ",
+  "묘 먀 뮤 みょみゃみゅ",
+  "차 추 초 ちゃちゅちょ",
+  "규 교 갸 ぎゅぎょぎゃ",
+  "효 휴 햐 ひょひゅひゃ",
+  "뇨 뉴 냐 にょにゅにゃ",
 ]) {
   const cells = line.split(" "),
     jp = cells.pop()!,
@@ -180,7 +187,7 @@ for (const line of [
     if (!kana.has(c)) kana.set(c, jp.slice(i * width, (i + 1) * width));
   });
 }
-function phonetic(input: string) {
+export function phonetic(input: string) {
   let out = "";
   for (const c of input) {
     const final = (c.charCodeAt(0) - 0xac00) % 28;
@@ -188,11 +195,13 @@ function phonetic(input: string) {
     const suffix =
       final === 0
         ? ""
-        : [4, 16, 21].includes(final)
-          ? "ん"
-          : [1, 19].includes(final)
-            ? "っ"
-            : null;
+        : final === 8
+          ? "る"
+          : [4, 16, 21].includes(final)
+            ? "ん"
+            : [1, 19].includes(final)
+              ? "っ"
+              : null;
     if (!base || suffix === null) return "";
     out += base + suffix;
   }

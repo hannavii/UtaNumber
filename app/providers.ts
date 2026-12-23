@@ -1,4 +1,5 @@
 import { versionLabel, titleRank } from "./versions.ts";
+import { plan, rank, phoneticVariants } from "./identify.ts";
 import { load } from "cheerio";
 import { EnvHttpProxyAgent, fetch } from "undici";
 export type Hit = {
@@ -23,6 +24,10 @@ const joy = "https://www.joysound.com/web/search/";
 const last = new Map<string, number>();
 async function page(url: URL) {
   const host = url.hostname;
+  const wait = (last.get(host) ?? 0) - Date.now();
+  if (wait > 0 && wait <= 1500)
+    await new Promise((resolve) => setTimeout(resolve, wait + 10));
+  // Recheck after waiting so concurrent callers cannot overtake a cooldown.
   if ((last.get(host) ?? 0) > Date.now())
     throw Error("잠시 후 다시 조회하세요.");
   last.set(host, Date.now() + 1500);
@@ -110,16 +115,27 @@ export const tj: Provider = {
     };
   },
 };
-export function joyChoices(html: string) {
+export function joyChoices(
+  html: string,
+  titlesOnly = false,
+  artistPage = false,
+) {
   const $ = load(html),
     choices: Result["choices"] = [];
   $('a[href^="/web/search/song/"]').each((_, e) => {
+    if (
+      titlesOnly &&
+      !/^曲一覧/.test($(e).closest("section").find("h2").first().text().trim())
+    )
+      return;
     const id = $(e)
       .attr("href")
       ?.match(/^\/web\/search\/song\/(\d+)$/)?.[1];
     const p = $(e).find("p").first();
     const title = clean(p.text()),
-      artist = clean(p.parent().next().text());
+      artist = clean(
+        artistPage ? $("h1").first().text() : p.parent().next().text(),
+      );
     if (id && title && artist && !choices.some((c) => c.id === id))
       choices.push({ id, title, artist });
   });
@@ -181,6 +197,7 @@ export const detail: Provider = {
   async lookup(id) {
     if (!/^\d{1,12}$/.test(id)) throw Error("곡 페이지 ID 오류");
     const url = new URL(joy + "song/" + id);
+
     return {
       hits: joyRows(await page(url), url.href),
       url: url.href,
@@ -188,13 +205,86 @@ export const detail: Provider = {
     };
   },
 };
+export function artistId(html: string, query: string) {
+  const $ = load(html);
+  const links = $('a[href^="/web/search/artist/"]')
+    .toArray()
+    .filter((e) => /^\/web\/search\/artist\/\d+$/.test($(e).attr("href")!));
+  const exact = links.find(
+    (e) => clean($(e).text()).toLowerCase() === query.toLowerCase(),
+  );
+  const link = exact ?? links[0];
+  return link ? $(link).attr("href")!.split("/").pop() : undefined;
+}
+async function cross(q: string, titlesOnly = false, artist = false) {
+  const url = new URL(joy + "cross");
+  url.search = new URLSearchParams({ match: "1", keyword: q }).toString();
+
+  const html = await page(url);
+  if (artist) {
+    const id = artistId(html, q);
+    if (!id) return { choices: [], url: url.href };
+    const artistUrl = new URL(joy + "artist/" + id);
+    return {
+      choices: joyChoices(await page(artistUrl), false, true).slice(0, 20),
+      url: artistUrl.href,
+    };
+  }
+  return { choices: joyChoices(html, titlesOnly), url: url.href };
+}
+const pending = new Map<string, ReturnType<typeof cross>>();
+function shared(q: string) {
+  const old = pending.get(q);
+  if (old) return old;
+  const job = cross(q, true).finally(() => pending.delete(q));
+  pending.set(q, job);
+  return job;
+}
+export async function identify(term: string, scope: string, model: string) {
+  const options = plan(term, scope, model);
+  const first = options[0];
+  if (!first)
+    return {
+      choices: [],
+      options,
+      keyword: "",
+      note: "일본어 검색어를 만들지 못했습니다. 원제 일부를 입력해 보세요.",
+    };
+  let keyword = first;
+  if (scope === "가수") {
+    const result = await cross(keyword, false, true);
+    return {
+      ...result,
+      keyword,
+      options,
+      choices: rank(result.choices, options, true),
+    };
+  }
+  let result = await shared(keyword);
+  const shorter = first.slice(0, -1);
+  if (!result.choices.length) {
+    const retry =
+      scope === "번역"
+        ? options[1]
+        : phoneticVariants(term, first)[0] ||
+          (shorter.length >= 3 ? shorter : undefined);
+    if (retry && retry !== first) {
+      keyword = retry;
+      result = await shared(keyword);
+    }
+  }
+  return {
+    ...result,
+    keyword,
+    options: options.slice(0, 8),
+    choices: rank(result.choices, options, false),
+  };
+}
 export const joySearch: Provider = {
   async lookup(q) {
-    const url = new URL(joy + "cross");
-    url.search = new URLSearchParams({ match: "1", keyword: q }).toString();
-    const choices = joyChoices(await page(url));
+    const { choices, url: href } = await cross(q);
     choices.sort((a, b) => titleRank(a.title, q) - titleRank(b.title, q));
-    const result: Result = { hits: [], choices, url: url.href };
+    const result: Result = { hits: [], choices, url: href };
     if (!choices.length) return result;
     if (/[가-힣]/.test(q) && titleRank(choices[0].title, q) === 2) {
       result.note =
@@ -202,7 +292,7 @@ export const joySearch: Provider = {
       return result;
     }
     // Follow only one detail per user action. Never enumerate the list.
-    await new Promise((resolve) => setTimeout(resolve, 1600));
+
     try {
       result.hits = (await detail.lookup(choices[0].id)).hits;
       result.choices.shift();
