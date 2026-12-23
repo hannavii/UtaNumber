@@ -7,7 +7,9 @@ const { chromium } = require("playwright-core"),
   try {
     const p = await browser.newPage({ viewport: { width: 360, height: 760 } });
     p.setDefaultTimeout(5000);
-    await p.goto(process.env.PREVIEW_URL || "http://127.0.0.1:3000", { waitUntil: "networkidle" });
+    await p.goto(process.env.PREVIEW_URL || "http://127.0.0.1:3000", {
+      waitUntil: "networkidle",
+    });
     const click = (text) => p.getByText(text, { exact: true }).click();
     await p.getByText("게시 가능한 검증곡").waitFor();
     const input = p.getByRole("searchbox");
@@ -22,27 +24,40 @@ const { chromium } = require("playwright-core"),
     const alias = p.locator('input[name="alias"]');
     await alias.fill("나만의검색어");
     await click("별칭 저장");
+    await p.getByText("개인 별칭을 저장했습니다.").waitFor();
     await p.reload({ waitUntil: "networkidle" });
     await input.fill("나만의검색어");
     assert.deepEqual(await p.locator("h2").allTextContents(), ["星空のSpica"]);
     await click("내 별칭 · 나만의검색어");
     await alias.fill("");
     await click("별칭 저장");
+    await p.getByText("개인 별칭을 삭제했습니다.").waitFor();
     assert.equal(await p.locator("h2").count(), 0);
     await input.fill("타무라 162880");
     assert.deepEqual(await p.locator("h2").allTextContents(), ["星空のSpica"]);
-    await p.getByText("당시 선곡 번호 · 현재 번호는 공식 상세에서 확인").waitFor();
+    await p
+      .getByText("당시 선곡 번호 · 현재 번호는 공식 상세에서 확인")
+      .waitFor();
     assert.equal(
       await p.getByText("JOYSOUND 업소용·가정용 상세 ↗").getAttribute("href"),
       "https://www.joysound.com/web/search/song/103351",
     );
-    const tj = new URL(await p.getByText("TJ 일본곡 검색 ↗").getAttribute("href"));
-    assert.equal(tj.origin + tj.pathname, "https://www.tjmedia.com/song/accompaniment_search");
+    const tj = new URL(
+      await p.getByText("TJ 일본곡 검색 ↗").getAttribute("href"),
+    );
+    assert.equal(
+      tj.origin + tj.pathname,
+      "https://www.tjmedia.com/song/accompaniment_search",
+    );
     assert.deepEqual(Object.fromEntries(tj.searchParams), {
-      nationType: "JPN", strType: "1", searchTxt: "星空のSpica",
+      nationType: "JPN",
+      strType: "1",
+      searchTxt: "星空のSpica",
     });
-    assert.equal(await p.getByText("PS4·PS5 이용 안내 ↗").getAttribute("href"),
-      "https://living.joysound.com/ps4/");
+    assert.equal(
+      await p.getByText("PS4·PS5 이용 안내 ↗").getAttribute("href"),
+      "https://living.joysound.com/ps4/",
+    );
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= 360));
     await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await click("162880 복사");
@@ -64,6 +79,10 @@ const { chromium } = require("playwright-core"),
     assert.equal(await p.locator("article a").count(), 0);
     assert.equal(await p.locator("article").count(), 1);
     await p.getByLabel("青い夜 즐겨찾기").click();
+    await p
+      .getByLabel("青い夜 즐겨찾기")
+      .and(p.locator("[aria-pressed=true]"))
+      .waitFor();
     await p.reload({ waitUntil: "networkidle" });
     await click("예시로 체험");
     await click("★ 즐겨찾기");

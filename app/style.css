@@ -116,7 +116,8 @@ p[role="status"]:not(:empty) {
   border: none;
   color: #5032ba;
 }
-small, details {
+small,
+details {
   color: #514c70;
 }
 summary {
@@ -128,4 +129,137 @@ details {
 }
 form input {
   margin: 8px 0;
+}
+body {
+  background: #f5f6fb;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+h1 {
+  margin: 22px 0 16px;
+  letter-spacing: -0.05em;
+}
+.actions {
+  justify-content: flex-start;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.actions button {
+  padding-inline: 10px;
+}
+button.primary {
+  background: #5131bf;
+  color: white;
+  border-color: #5131bf;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.live,
+.editor {
+  margin: 14px 0;
+  background: #fff;
+  border: 1px solid #dbd8ee;
+  box-shadow: 0 8px 24px #30208409;
+}
+.live {
+  border-left: 4px solid #6246cc;
+}
+.live b {
+  font-size: 17px;
+}
+.live div {
+  margin-top: 10px;
+}
+.hit {
+  padding: 12px 0;
+  border-bottom: 1px solid #ededf5;
+}
+.hit span {
+  flex: 1 1 210px;
+}
+.hit button {
+  background: #ede9ff;
+  color: #372098;
+  font-size: 17px;
+}
+select {
+  display: block;
+  background: white;
+  color: inherit;
+  width: 100%;
+  padding: 10px;
+  border-radius: 10px;
+  font: inherit;
+  border: 1px solid #ccc;
+  margin: 6px 0;
+}
+.inputs label {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.editor input {
+  padding: 10px;
+}
+.editor p,
+.live p {
+  font-size: 14px;
+}
+.badge {
+  background: #eeebff;
+  color: #4931a0;
+  border-radius: 8px;
+  padding: 4px 8px;
+  margin-bottom: 6px;
+}
+.recent {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+article {
+  padding: 16px;
+}
+nav {
+  margin-bottom: 14px;
+}
+p[role="status"]:not(:empty) {
+  z-index: 2;
+  border-radius: 14px;
+}
+[role="alert"] {
+  color: #a31d38;
+}
+.hit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  font-size: 14px;
+}
+.hit a {
+  font-weight: 700;
+  color: #232348;
+  text-decoration: none;
+  padding: 1px 0;
+  font-size: 16px;
+}
+.hit a:hover {
+  text-decoration: underline;
+}
+.hit small {
+  color: #5242a1;
+  font-weight: 600;
+}
+.hit button {
+  font-variant-numeric: tabular-nums;
+}
+.live div {
+  padding: 5px 0;
+}
+.live div > section:first-child a {
+  padding: 3px 0;
+  font-size: 14px;
+}
+.live select {
+  margin-bottom: 10px;
 }

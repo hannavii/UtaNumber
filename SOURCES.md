@@ -57,3 +57,14 @@
 현재는 자체 작성한 검색용 표현, 출처와 고지를 유지한 기존 참고 자료, 사용자가 직접 입력하는 로컬 별칭을 사용한다. 원자료에 대한 권리가 불명확한 제3자 API와 파일은 보류한다. 사업자 제공 계약 또는 이용 범위가 명시된 자료를 확보하면 서비스·기종·지역·버전별 검증 후 반영한다. 서버 캐시만 허용된 자료는 클라이언트 JSON이나 공개 Git 이력에 넣지 않는다. 저장·번역·표시·갱신·삭제 조건은 [미발송 문의안](INQUIRIES.md)에서 각각 확인하도록 했다.
 
 한국 지점은 일본 공식 링크의 원래 HTTP 경로에서 Domain forbidden, HTTPS에서 CONNECT 403을 받았다. 실행 환경의 허용 목록에는 기존 6개만 표시됐다. 운영사 답변으로 해석하지 않는다. 지점명·방 종류·모델·계약 서비스·기준일을 명시한 공식 안내나 공개 허가를 받은 회신이 확보될 때까지 지점별 수록 판정을 보류한다.
+
+## 2026-12-23 UTC · 개인이 요청한 실시간 조회
+
+사용자가 선택한 공개 페이지의 제목·가수·표시 번호와 버전·출처만 전달한다. 개별 사실 확인과 사이트 문서 복제, 대량 색인 생성, 상시 동기화, 공개 재배포의 범위를 구분한다. 공식 제휴 API나 자동화에 대한 명시적 허가를 확인한 것은 아니다.
+
+- [TJ 검색](https://www.tjmedia.com/song/accompaniment_search)은 GET 폼의 nationType=JPN, strType=1, searchTxt로 일본곡 제목을 조회한다. 공백은 %20으로 전송한다. 첫 페이지의 각 목록 행에서 곡번호·제목·가수만 짝지어 표시한다. [접근 규칙](https://www.tjmedia.com/robots.txt)의 /error/, /upload/, /resources/admin/은 사용하지 않는다.
+- [JOYSOUND 공개 검색 예](https://www.joysound.com/web/search/cross?match=1&keyword=innocent%20starter)는 [검색 링크 사례](https://github.com/Koios1143/uta-list/blob/f90c4dfbd68f2959ad2a1f763186c1c8aaef1411/src/lib/karaokeLinks.ts)에서 경로를 확인하고 공식 응답의 검색 탭과 곡 링크를 대조했다. GET의 keyword, match=1로 조회한다. 일치하는 제목을 우선하고 첫 후보 상세 한 건에서 배포 완료 상태와 기종이 붙은 曲番号만 읽는다. 다른 후보는 사용자 선택 시에만 조회한다. 페이지 ID나 순위, 가사 링크로 번호를 추정하지 않는다.
+- [PS4 설명서](https://living.joysound.com/ps4/manual/)의 검색 방식은 곡명·가수명·키워드·선곡 번호다. 가정용 상세에 JOYSOUND.TV Plus가 명시된 번호만 PS에 표시한다. PS5는 하위 호환 문구도 확인한다. 일본 국내용이며 실기 시험은 하지 않았다.
+- [JOYSOUND 접근 규칙](https://www.joysound.com/robots.txt)의 /utasuki/ 및 /web/joy/movie/는 사용하지 않는다. 5초 지연 지시는 Meta-ExternalAgent 및 ByteSpider 대상이다. [회원약관](https://www.joysound.com/web/s/pages/member) 제14조 제1항 (17)·(18)·(19)·(33)의 분석, 복제·배포 및 프로그램을 통한 회원 가입·이용 관련 제한과 [사이트 정책](https://www.joysound.com/web/s/pages/usage)을 고려해 비공개 API 분석, 회원 인증·쿠키, 문서 재게시를 제외했다. robots 규칙은 권리 허가서가 아니다.
+- 공개 화면의 개별 조회에 보수적으로 프로세스별 같은 호스트 요청 간 최소 1.5초를 적용한다. 검색 결과 뒤 상세는 1.6초 대기한다. HTTP 429·503 때 최소 60초 또는 더 긴 Retry-After까지 중지한다. 자동 재시도·리디렉션·페이지 순회가 없다. 사이트가 거부하거나 형식이 달라지면 실패로 처리한다. 공개 서비스로 전환하기 전 이용 조건과 한도를 운영사에 다시 확인한다.
+- 한국 마네키네코는 실행 환경에서 HTTPS CONNECT 403을 재확인했다. 지점별 노래방 기종은 미확인이며 개인 메모의 번호로 지점 수록을 검증하지 않는다.

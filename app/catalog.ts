@@ -25,6 +25,7 @@ export type Song = {
   aliases: string[];
   artistAliases?: string[];
   readingAliases?: string[];
+  personal?: Partial<Record<Service, string>>;
   listings: Partial<Record<Service, Listing>>;
 };
 export function normalize(s: string) {
@@ -41,6 +42,8 @@ export function validate(songs: Song[]) {
   for (const s of songs) {
     const key = [s.title, s.artist].map(normalize).join("|");
     if (
+      "personal" in s ||
+      s.id.startsWith("user-") ||
       !s.id.trim() ||
       s.id !== s.id.trim() ||
       /^(demo|ref)-/.test(s.id) ||
@@ -48,9 +51,11 @@ export function validate(songs: Song[]) {
       typeof s.reading !== "string" ||
       !Array.isArray(s.aliases) ||
       !s.aliases.every((x) => typeof x === "string") ||
-      [s.artistAliases, s.readingAliases].some((list) =>
-        list !== undefined && (!Array.isArray(list) ||
-          !list.every((x) => typeof x === "string"))) ||
+      [s.artistAliases, s.readingAliases].some(
+        (list) =>
+          list !== undefined &&
+          (!Array.isArray(list) || !list.every((x) => typeof x === "string")),
+      ) ||
       !normalize(s.title) ||
       !normalize(s.artist) ||
       ids.has(s.id) ||
@@ -107,6 +112,82 @@ function initials(value: string) {
   );
 }
 
+export function indexSongs<T extends Song>(
+  songs: T[],
+  extra?: (s: T) => string[],
+) {
+  return songs.map((song) => {
+    const fields = {
+      원제: [song.title],
+      번역: [song.translation],
+      발음: [song.reading, ...(song.readingAliases ?? [])],
+      가수: [song.artist, ...(song.artistAliases ?? [])],
+    };
+    const keys = Object.entries({
+      ...fields,
+      통합: [...song.aliases, ...(extra?.(song) ?? [])],
+    }).flatMap(([scope, values]) =>
+      values
+        .map(normalize)
+        .filter(Boolean)
+        .map((value) => ({ scope, value, initial: initials(value) })),
+    );
+    const numbers = services.flatMap((service) => {
+      const l = song.listings[service];
+      const number =
+        song.personal?.[service] ||
+        (l?.status === "수록" ? l.number : undefined);
+      return number ? [{ service, number }] : [];
+    });
+    return { song, keys, numbers };
+  });
+}
+export function lookup<T extends Song>(
+  index: ReturnType<typeof indexSongs<T>>,
+  query: string,
+  service?: Service,
+  scope: Scope = "통합",
+) {
+  const words = query.trim().split(/\s+/).map(normalize).filter(Boolean);
+  if (query.trim() && !words.length) return [];
+  const phrase = words.join("");
+  const groups: T[][] = [[], [], []];
+  for (const { song, keys, numbers } of index) {
+    if (
+      service &&
+      !song.personal?.[service] &&
+      song.listings[service]?.status !== "수록"
+    )
+      continue;
+    if (!words.length) {
+      groups[0].push(song);
+      continue;
+    }
+    let score = 0;
+    const match = (v: string, w: string) => {
+      if (v === phrase) score = 2;
+      else if (!score && v.startsWith(phrase)) score = 1;
+      return v.includes(w);
+    };
+    if (
+      words.every(
+        (w) =>
+          keys.some(
+            (k) =>
+              (scope === "통합" || k.scope === scope) &&
+              (match(k.value, w) ||
+                (/^[ᄀ-ᄒ]+$/u.test(w) && k.initial.includes(w))),
+          ) ||
+          (scope === "통합" &&
+            numbers.some(
+              (n) => (!service || n.service === service) && match(n.number, w),
+            )),
+      )
+    )
+      groups[score].push(song);
+  }
+  return groups[2].concat(groups[1], groups[0]);
+}
 export function search<T extends Song>(
   songs: T[],
   query: string,
@@ -114,36 +195,7 @@ export function search<T extends Song>(
   extra?: (s: T) => string[],
   scope: Scope = "통합",
 ) {
-  const words = query.trim().split(/\s+/).map(normalize).filter(Boolean);
-  if (query.trim() && !words.length) return [];
-  const ranked: { song: T; score: number }[] = [];
-  for (const s of songs) {
-    if (service && s.listings[service]?.status !== "수록") continue;
-    const fields = {
-      원제: [s.title],
-      번역: [s.translation],
-      발음: [s.reading, ...(s.readingAliases ?? [])],
-      가수: [s.artist, ...(s.artistAliases ?? [])],
-    };
-    const values = scope === "통합" ? [
-      ...Object.values(fields).flat(), ...s.aliases,
-      ...Object.entries(s.listings).flatMap(([key, l]) =>
-        (!service || service === key) && l.status === "수록" && l.number
-          ? [l.number] : [],
-      ),
-      ...(extra?.(s) ?? []),
-    ] : fields[scope];
-    const keys = values.map(normalize).filter(Boolean);
-    const matches = words.every((w) => keys.some((k) =>
-      k.includes(w) || (/^[ᄀ-ᄒ]+$/u.test(w) && initials(k).includes(w)),
-    ));
-    if (matches) {
-      const phrase = words.join("");
-      const score = keys.includes(phrase) ? 2 : keys.some(k => k.startsWith(phrase)) ? 1 : 0;
-      ranked.push({ song: s, score });
-    }
-  }
-  return ranked.sort((a, b) => b.score - a.score).map(({ song }) => song);
+  return lookup(indexSongs(songs, extra), query, service, scope);
 }
 import records from "./verified.json" with { type: "json" };
 export const catalog = validate(records as Song[]);
