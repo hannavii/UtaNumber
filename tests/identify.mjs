@@ -76,3 +76,63 @@ test("phonetic retries change vowel length or particles, never add unrelated mea
   ]);
   assert.deepEqual(phoneticVariants("토케이", "とけい"), []);
 });
+
+import { resolveTitle } from "../app/identify.ts";
+import { identify } from "../app/providers.ts";
+
+test("loan words compose across boundaries without rewriting kanji or English", () => {
+  const mixed = plan("星러브 록ABC", "발음");
+  assert(mixed.includes("星ラブロックABC"));
+  assert(mixed.includes("星らぶろっくABC"));
+  const forms = plan("히카리", "발음");
+  assert(forms.includes("ピカリ") && forms.includes("ビカリ"));
+});
+test("only complete readings resolve automatically, preserving separate artist choices", () => {
+  const row = { id: "33", artist: "A", title: "ビョーット" };
+  assert.equal(resolveTitle([row], ["ひよと"]).auto, row);
+  assert.equal(resolveTitle([row], ["びょ"]).auto, undefined);
+  assert.equal(
+    resolveTitle([row, { ...row, id: "34" }], ["びょっと"]).auto,
+    row,
+  );
+  assert.equal(
+    resolveTitle([row, { ...row, id: "35", artist: "B" }], ["びょっと"]).auto,
+    undefined,
+  );
+});
+test("retry a distinct reading after an unrelated match and stop at the official ID", async () => {
+  const seen = [];
+  const result = await identify("키라키라", "발음", "", async (q) => {
+    seen.push(q);
+    return {
+      url: "test",
+      choices: [
+        {
+          id: "42",
+          title: seen.length === 1 ? "別曲" : "きらきら",
+          artist: "A",
+        },
+      ],
+    };
+  });
+  assert.deepEqual(seen, ["キラキラ", "きらきら"]);
+  assert.equal(result.auto.id, "42");
+});
+test("empty retries are bounded and transport errors stop the sequence", async () => {
+  const seen = [];
+  await identify("키라키라", "발음", "", async (q) => {
+    seen.push(q);
+    return { url: "", choices: [] };
+  });
+  assert.equal(new Set(seen).size, 3);
+  assert.equal(seen.length, 3);
+  let calls = 0;
+  await assert.rejects(
+    identify("키라키라", "발음", "", async () => {
+      calls++;
+      throw Error("429");
+    }),
+    /429/,
+  );
+  assert.equal(calls, 1);
+});

@@ -1,6 +1,6 @@
 import { LimitError, permit, pauseFor } from "./limit.ts";
 import { versionLabel, titleRank } from "./versions.ts";
-import { plan, rank, describe } from "./identify.ts";
+import { plan, rank, describe, resolveTitle } from "./identify.ts";
 import { load } from "cheerio";
 import { EnvHttpProxyAgent, fetch } from "undici";
 export type Hit = {
@@ -28,7 +28,15 @@ export interface Provider {
 }
 const dispatcher = new EnvHttpProxyAgent();
 const joy = "https://www.joysound.com/web/search/";
-async function page(url: URL) {
+const pending = new Map<string, Promise<string>>();
+function page(url: URL) {
+  const existing = pending.get(url.href);
+  if (existing) return existing;
+  const task = fetchPage(url).finally(() => pending.delete(url.href));
+  pending.set(url.href, task);
+  return task;
+}
+async function fetchPage(url: URL) {
   const done = await permit(url.hostname);
   let pause = 0;
   try {
@@ -94,7 +102,7 @@ export function tjRows(html: string, url: string): Hit[] {
     throw Error("TJ 응답 형식 확인 필요");
   return hits;
 }
-export const tj: Provider = {
+const exactTJ: Provider = {
   async lookup(q) {
     const url = new URL("https://www.tjmedia.com/song/accompaniment_search");
     url.search = new URLSearchParams({
@@ -124,6 +132,29 @@ export const tj: Provider = {
       choices: [],
       url: url.href,
     };
+  },
+};
+// A short prefix can retrieve different songs. Keep only full title matches.
+export const tj: Provider = {
+  async lookup(q) {
+    const result = await exactTJ.lookup(q);
+    if (result.hits.length || !/[ァ-ヶ]/.test(q)) return result;
+    const prefix = q
+      .replace(/[ー？！?!]+$/, "")
+      .slice(0, Math.min(6, q.length - 1));
+    if (prefix.length < 3 || prefix === q) return result;
+    const other = await exactTJ.lookup(prefix);
+    const canonical = (s: string) =>
+      s
+        .normalize("NFKC")
+        .replace(/[\s\p{P}ー]/gu, "")
+        .toLowerCase();
+    const hits = other.hits.filter(
+      (h) =>
+        canonical(h.title.replace(/^.*?전용곡\s*/, "").split(/[（(]/)[0]) ===
+        canonical(q),
+    );
+    return { ...other, hits };
   },
 };
 export function joyChoices(
@@ -243,18 +274,15 @@ async function cross(q: string, titlesOnly = false, artist = false) {
   }
   return { choices: joyChoices(html, titlesOnly), url: url.href };
 }
-const pending = new Map<string, ReturnType<typeof cross>>();
-function shared(q: string) {
-  const old = pending.get(q);
-  if (old) return old;
-  const job = cross(q, true).finally(() => pending.delete(q));
-  pending.set(q, job);
-  return job;
-}
 function annotated(rows: Result["choices"]) {
   return rows.map((row) => ({ ...row, ...describe(row.title) }));
 }
-export async function identify(term: string, scope: string, model: string) {
+export async function identify(
+  term: string,
+  scope: string,
+  model: string,
+  search = cross,
+) {
   const options = scope === "직접" ? [term] : plan(term, scope, model);
   const first = options[0];
   if (!first)
@@ -266,7 +294,7 @@ export async function identify(term: string, scope: string, model: string) {
     };
   const keyword = first;
   if (scope === "가수") {
-    const result = await cross(keyword, false, true);
+    const result = await search(keyword, false, true);
     return {
       ...result,
       keyword,
@@ -274,19 +302,54 @@ export async function identify(term: string, scope: string, model: string) {
       choices: annotated(rank(result.choices, options, true)),
     };
   }
-  const result = await shared(keyword);
-  if (
-    first.length >= 4 &&
-    !result.choices.length &&
-    scope !== "번역" &&
-    scope !== "직접"
-  )
-    options.splice(1, 0, first.slice(0, -1));
+  const retry = scope !== "직접" && scope !== "번역" && /[가-힣]/.test(term);
+  const variants = retry ? plan(term, "발음") : [];
+  const stem =
+    first.length >= 4
+      ? Array.from(first).slice(0, -1).join("")
+      : variants.find((v) => v !== first && /^[ァ-ヶー]+$/.test(v));
+  const visible = [
+    ...new Set([first, ...variants.slice(0, 2), ...options]),
+  ].slice(0, 10);
+
+  const attempts = [
+    ...new Set([first, ...variants.slice(0, 2), stem ?? ""].filter(Boolean)),
+  ].slice(0, retry ? 3 : 1);
+  const targets = [first, ...variants.slice(0, 2)];
+  const seen = new Map<string, Result["choices"][number]>();
+  const started = Date.now();
+  let url = "",
+    used = first;
+  for (const q of attempts) {
+    if (Date.now() - started > 24000) break;
+    const result = await search(q, true);
+    url = result.url;
+    used = q;
+    for (const c of result.choices) seen.set(c.id, c);
+    const sorted = rank([...seen.values()], targets, false, true);
+    const { auto, candidates } = resolveTitle(sorted, targets);
+    if (candidates.length) {
+      return {
+        url,
+        keyword: q,
+        options: visible,
+        choices: annotated([
+          ...candidates,
+          ...sorted.filter((c) => !candidates.includes(c)),
+        ]),
+        auto,
+        note: auto
+          ? undefined
+          : "여러 곡이 일치합니다. 제목과 가수를 선택하세요.",
+      };
+    }
+  }
   return {
-    ...result,
-    keyword,
-    options: options.slice(0, 8),
-    choices: annotated(rank(result.choices, options, false)),
+    url,
+    keyword: used,
+    options: visible,
+    choices: annotated(rank([...seen.values()], targets, false, true)),
+    note: "일치하는 원제 미확인 · 다른 표기나 가수를 선택하세요.",
   };
 }
 export const joySearch: Provider = {

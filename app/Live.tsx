@@ -9,6 +9,7 @@ export default function Live({
   term,
   scope,
   titles,
+  knownTitle,
   bookmark,
   remember,
   copy,
@@ -16,6 +17,7 @@ export default function Live({
   term: string;
   scope: string;
   titles: string[];
+  knownTitle?: string;
   bookmark: (title: string, artist: string) => void;
   remember: () => void;
   copy: (n: string) => void;
@@ -29,6 +31,13 @@ export default function Live({
   const korean = /[가-힣ㄱ-ㅎ]/.test(term);
 
   const active = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const resultStart = useRef<HTMLParagraphElement>(null);
   const showNumbers = useRef(false);
   useEffect(() => {
@@ -88,6 +97,16 @@ export default function Live({
       if (alternative && found)
         data.options = [...new Set([...data.options, ...found.options])];
       setFound(data);
+      if (mounted.current && !manual && scope !== "가수") {
+        const song = data.auto;
+        if (song && song.title.length <= 100) {
+          await run(song.id, undefined, song.title, song.artist, true);
+        } else if (enabled.tj && !data.choices.length && data.options[0]) {
+          setChosen(data.options[0]);
+          setLabel(data.options[0]);
+          await run(undefined, data.options[0], undefined, undefined, true);
+        }
+      }
     } catch (e) {
       setFound({
         choices: [],
@@ -104,12 +123,18 @@ export default function Live({
       setBusy(false);
     }
   }
-  async function run(id?: string, tjOnly?: string, selected?: string) {
-    if (active.current || !query) return;
+  async function run(
+    id?: string,
+    tjOnly?: string,
+    selected?: string,
+    artist?: string,
+    continuing = false,
+  ) {
+    if ((active.current && !continuing) || !query) return;
     active.current = true;
     setBusy(true);
-    remember();
-    showNumbers.current = Boolean(selected || (!id && !tjOnly));
+    if (!continuing) remember();
+    showNumbers.current = Boolean(continuing || selected || (!id && !tjOnly));
     if (selected) {
       setChosen(selected);
       setLabel(selected);
@@ -133,6 +158,21 @@ export default function Live({
           cache: "no-store",
         });
         const data = await response.json();
+        if (provider === "tj" && artist && selected && data.hits) {
+          const similarity = (value: string) =>
+            normalize(value) === normalize(artist)
+              ? 2
+              : normalize(value).includes(normalize(artist)) ||
+                  normalize(artist).includes(normalize(value))
+                ? 1
+                : 0;
+          data.hits.sort(
+            (a: Result["hits"][number], b: Result["hits"][number]) =>
+              Number(normalize(b.title) === normalize(selected)) -
+                Number(normalize(a.title) === normalize(selected)) ||
+              similarity(b.artist) - similarity(a.artist),
+          );
+        }
         row = { ...data, name };
       } catch {
         row.error = navigator.onLine
@@ -167,7 +207,7 @@ export default function Live({
                 ? "TJ 실시간 조회"
                 : "JOYSOUND 실시간 조회"}
         </b>
-        {korean && scope !== "원제" && (
+        {korean && scope !== "원제" && manual && (
           <button
             className="primary"
             disabled={busy || term.length > 100}
@@ -182,15 +222,29 @@ export default function Live({
           </button>
         ) : (
           <button
-            className={korean ? "" : "primary"}
-            disabled={!query || busy || query.length > 100}
+            className="primary"
+            disabled={
+              !query ||
+              busy ||
+              query.length > 100 ||
+              (korean && !chosen && term.length > 100)
+            }
             onClick={() => {
+              if (korean && scope !== "원제" && !chosen) {
+                void find(scope === "가수" ? undefined : knownTitle);
+                return;
+              }
               const candidate = found?.choices.find((c) => c.title === query);
               if (
                 candidate &&
                 found?.choices.filter((c) => c.title === query).length === 1
               )
-                void run(candidate.id, undefined, candidate.title);
+                void run(
+                  candidate.id,
+                  undefined,
+                  candidate.title,
+                  candidate.artist,
+                );
               else void run();
             }}
           >
@@ -209,7 +263,7 @@ export default function Live({
         <small>
           {manual
             ? "원제를 고른 뒤 TJ 또는 JOYSOUND를 열어 번호를 확인하세요."
-            : "원제 찾기에서 후보를 선택한 뒤 번호를 확인하세요. 번역과 발음은 검색 범위에서 선택하세요."}{" "}
+            : "번호 찾기로 원제와 번호를 함께 조회합니다. 동명곡은 가수를 선택하세요. 번역과 발음은 검색 범위에서 선택하세요."}{" "}
           <a
             href="https://github.com/hannavii/UtaNumber/tree/feat/verified-search/lexicon"
             target="_blank"
@@ -243,8 +297,8 @@ export default function Live({
             found.options[0] !== found.keyword && (
               <small>
                 {" "}
-                · ‘{found.options[0]}’ 제목 결과가 없어 표기를 바꿨습니다. 다른
-                곡일 수 있습니다.
+                · ‘{found.options[0]}’에서 일치하는 원제를 찾지 못해 표기를
+                바꿨습니다. 다른 곡일 수 있습니다.
               </small>
             )}
           <p>
@@ -257,7 +311,7 @@ export default function Live({
             <button
               key={c.id}
               disabled={busy || c.title.length > 100}
-              onClick={() => run(c.id, undefined, c.title)}
+              onClick={() => run(c.id, undefined, c.title, c.artist)}
             >
               {c.title} · {c.artist}
               <small>
@@ -338,7 +392,7 @@ export default function Live({
           {korean &&
             !titles.length &&
             !found &&
-            " 연결된 원제가 없으면 ‘원제 찾기’를 먼저 사용하세요."}
+            " 발음 후보를 순서대로 확인합니다."}
         </small>
       )}
       {rows.length > 0 && (
