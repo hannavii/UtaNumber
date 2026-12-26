@@ -70,3 +70,9 @@ test("recording aliases and alternate track credits require corroboration", () =
   assert.deepEqual(recordings(data, "Different", "A"), []);
   assert.deepEqual(recordings(null, "abc", ""), []);
 });
+test("query and official title both contribute readings, including loan syllables", () => {
+  const row = song("星の歌", "A");
+  assert.equal(resolveTitle([row], ["星のうた"]).auto, row);
+  assert(plan("체스", "발음").includes("チェス"));
+  assert(plan("위크", "발음").includes("ウィク"));
+});

@@ -178,13 +178,25 @@ function distance(a: string, b: string) {
   }
   return row[b.length];
 }
+// A mixed-script query can itself contain okurigana or a phonetic suffix.
+// Apply the same reading transform to both sides of the comparison.
+function comparable(queries: string[]) {
+  const keys = new Set<string>();
+  for (const query of queries) {
+    keys.add(key(query));
+    if (/[一-龯]/.test(query) && /[ぁ-ゖァ-ヶ]/.test(query))
+      keys.add(key(read(query)));
+  }
+  keys.delete("");
+  return keys;
+}
 export function rank(
   choices: Result["choices"],
   queries: string[],
   artist: boolean,
   requireMatch = false,
 ) {
-  const targets = [...new Set(queries.map(key).filter(Boolean))];
+  const targets = [...comparable(queries)];
   const variants = targets.map((t) => ({
     t,
     simple: loose(t),
@@ -232,7 +244,7 @@ function loose(s: string) {
 
 // Only complete readings may trigger an automatic detail request.
 export function resolveTitle(rows: Result["choices"], targets: string[]) {
-  const exact = new Set(targets.map(key).filter(Boolean));
+  const exact = comparable(targets);
   const matches = rows.filter(
     (c) => exact.has(key(c.title)) || exact.has(key(read(c.title))),
   );
