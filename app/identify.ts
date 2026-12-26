@@ -1,3 +1,4 @@
+import { spellings } from "./pronunciation.ts";
 import other from "../lexicon/other.json" with { type: "json" };
 import lexicon from "../lexicon/ja.json" with { type: "json" };
 import prefixData from "../lexicon/prefix.json" with { type: "json" };
@@ -126,10 +127,17 @@ export function phoneticVariants(term: string, sound: string) {
 export function plan(term: string, scope: string, model = "") {
   const input = term.normalize("NFKC").replace(/\s/g, "");
   const sound = input.replace(/[가-힣]+/g, (s) => phonetic(s) || s);
+  const forms =
+    scope === "번역" || !/[가-힣]/.test(input) ? [] : spellings(input, words);
   const spoken =
     scope === "번역"
       ? []
-      : [read(sound), sound, ...phoneticVariants(term, sound)];
+      : [
+          ...forms.slice(0, 2),
+          read(sound),
+          sound,
+          ...phoneticVariants(term, sound),
+        ];
   const translated =
     scope === "가수" || scope === "발음" ? [] : [model, ...translate(input)];
   const preferMeaning =
@@ -143,6 +151,7 @@ export function plan(term: string, scope: string, model = "") {
         ? [...translated, ...spoken]
         : [...spoken, ...translated]),
       ...suggest(term, scope),
+      ...forms.slice(2),
     ]),
   ].filter((t) => t && t.length <= 100 && !/[가-힣]/.test(t));
 }
@@ -212,5 +221,27 @@ function loose(s: string) {
     .normalize("NFD")
     .replace(/[\u3099\u309aっ]/g, "")
     .replace(/([おこそとのほもよろょゅ])う/g, "$1")
+    .replace(/[ゃゅょ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 1))
     .replace(/を/g, "お");
+}
+
+// Only complete readings may trigger an automatic detail request.
+export function resolveTitle(rows: Result["choices"], targets: string[]) {
+  const exact = new Set(targets.map(key).filter(Boolean));
+  const matches = rows.filter(
+    (c) => exact.has(key(c.title)) || exact.has(key(read(c.title))),
+  );
+  const relaxed = new Set([...exact].map(loose).filter((t) => t.length >= 3));
+  const candidates = matches.length
+    ? matches
+    : rows.filter((c) => relaxed.has(loose(key(read(c.title)))));
+  const artists = new Set(candidates.map((c) => key(c.artist)));
+  return {
+    candidates,
+    auto:
+      artists.size === 1 &&
+      new Set(candidates.map((c) => key(c.title))).size === 1
+        ? candidates[0]
+        : undefined,
+  };
 }

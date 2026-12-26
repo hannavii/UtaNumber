@@ -305,6 +305,19 @@ export default function Home() {
           key={q + "|" + scope + "|" + titles.join("|")}
           term={q}
           titles={titles}
+          knownTitle={
+            matches
+              .slice(0, 12)
+              .find((song) =>
+                [
+                  song.reading,
+                  song.translation,
+                  ...song.aliases,
+                  ...(song.readingAliases ?? []),
+                  personal.get(song.id),
+                ].some((value) => value && normalize(value) === normalize(q)),
+              )?.title
+          }
           bookmark={bookmark}
           scope={scope}
           copy={copy}

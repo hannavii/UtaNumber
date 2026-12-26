@@ -32,12 +32,12 @@ Vercel Marketplace가 KV_REST_API_URL, KV_REST_API_TOKEN 쌍을 자동 주입한
 
 1. [Vercel 가입](https://vercel.com/signup)에서 개인 Hobby 계정을 만들고 GitHub의 hannavii/UtaNumber만 연결한다. [프로젝트 가져오기](https://vercel.com/new)에서 Next.js, 저장소 루트, Node 24.x를 사용한다. 첫 배포 대상이 feat/verified-search의 최신 커밋인지 확인한다. **main만 선택할 수 있으면 바로 배포하지 않는다.** 기존 브랜치를 체크아웃한 환경에서 Vercel CLI로 프로젝트 연결 후 해당 소스를 직접 배포하거나, 추후 별도 승인한 병합 후 진행한다. 본인만 쓰는 프로젝트에서 자동 배포 범위를 확인한다.
 2. [Upstash 콘솔](https://console.upstash.com/redis)에서 Free 단일 지역 Redis 하나를 만든다. 과금 플랜을 선택하지 않는다. [Vercel 환경 변수 설정](https://vercel.com/docs/environment-variables)에서 위 비밀번호와 REST 두 값, 제공처 모드를 지정한다. 계정 연결과 배포를 별도 승인하기 전에는 서비스를 시작하지 않는다. 설정 변경 후에는 재배포가 필요하다.
-3. 승인 후 HTTPS 주소를 시크릿 창에서 열어 인증 전 401을 확인한다. uta로 로그인하고 휴대폰에서 번역 → 가루눈 → 원제 찾기 → 粉雪 · レミオロメン을 선택한다. 번호가 직접 나오고 복사되는지 확인한다. 결과가 없거나 제한 메시지가 뜨면 반복 호출하지 않는다. iPhone은 Safari 공유 메뉴, Android는 Chrome 메뉴에서 홈 화면에 추가한다.
+3. 승인 후 HTTPS 주소를 시크릿 창에서 열어 인증 전 401을 확인한다. uta로 로그인하고 휴대폰에서 번역 → 가루눈 → 번호 찾기 → 粉雪 · レミオロメン을 선택한다. 번호가 직접 나오고 복사되는지 확인한다. 결과가 없거나 제한 메시지가 뜨면 반복 호출하지 않는다. iPhone은 Safari 공유 메뉴, Android는 Chrome 메뉴에서 홈 화면에 추가한다.
 
 ### 공동 제한과 실패 처리
 
 - [Upstash Free FAQ](https://github.com/upstash/docs/blob/main/redis/help/faq.mdx)는 월 50만 명령과 약 30일 미사용 시 삭제 가능성을 안내한다. [현재 요금표](https://upstash.com/pricing/redis)와 가입 화면이 우선한다. 한 검색이 한 명령인 것은 아니다. 호출 예산을 넘거나 DB가 사라지면 조회가 차단된다.
-- [REST](https://github.com/upstash/docs/blob/main/redis/features/restapi.mdx)와 [EVAL](https://github.com/upstash/docs/blob/main/redis/commands/scripting/eval.mdx)로 제공처 호스트별 임대 잠금과 고정 시간창 카운터를 원자적으로 검사한다. 시작 간격 1.5초, 동시 1건, 첫 요청부터 60초에 12건 및 24시간에 120건이다. 이는 운영사가 발표한 한도가 아니라 앱의 자체 제한이다. 제목 직접 검색 시 TJ 1건, JOYSOUND 통합 검색과 상세 각 1건이다. 한국어 원제 찾기는 검색 1건, 가수의 경우 가수 페이지 1건이 추가될 수 있다. 선택한 곡의 상세 ID를 재사용한다.
+- [REST](https://github.com/upstash/docs/blob/main/redis/features/restapi.mdx)와 [EVAL](https://github.com/upstash/docs/blob/main/redis/commands/scripting/eval.mdx)로 제공처 호스트별 임대 잠금과 고정 시간창 카운터를 원자적으로 검사한다. 시작 간격 1.5초, 동시 1건, 첫 요청부터 60초에 12건 및 24시간에 120건이다. 이는 운영사가 발표한 한도가 아니라 앱의 자체 제한이다. 가타카나 제목은 TJ에서 최대 2건, 한국어 통합·발음은 JOYSOUND 검색 최대 3건과 상세 1건이다. 가수 검색은 가수 페이지 1건이 추가될 수 있다. 모든 재시도에도 같은 제한이 적용된다. 선택한 곡의 상세 ID를 재사용한다.
 - 임대 만료는 30초, 공식 응답 시간 제한 15초, Redis 요청당 2.5초다. 잠금 소유자만 해제한다. 공식 429·503은 최소 60초, 403은 최소 1시간, 기타 서버 장애와 연결 실패는 최소 10초 대기하며 더 긴 Retry-After를 우선한다. 공식 실패를 자동 재시도하지 않는다. 공동 제한 장애 때 503으로 차단한다. Redis에 검색어·번호·사용자 IP를 쓰지 않는다.
 - 대안으로 Cloudflare Durable Objects는 동일 객체에 요청을 직렬화할 수 있지만 별도 Worker, 객체 저장 및 인증 연동이 필요하다. 인스턴스 메모리나 브라우저 타이머만으로는 Vercel 전체 제한을 보장할 수 없다. Redis 장애 시 이를 대체 경로로 사용하지 않는다.
 - 서버 조회 허용 범위가 불명확하면 제공처의 승인된 API나 개인용 라이선스 파일이 가장 확실한 경로다. 직접 확인한 번호를 개인 곡에 넣으면 이후 앱이 검색과 복사를 제공하지만 현행 번호로 자동 갱신되지 않는다. 직접 공식 화면을 열면 최신 정보를 확인할 수 있으나 앱 내 자동 표시는 되지 않는다. 로컬 실행으로 바꿔도 사이트 이용 조건은 유지된다.
