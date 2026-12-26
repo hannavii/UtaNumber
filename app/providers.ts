@@ -1,3 +1,5 @@
+import { intent, meaning, normalizeName } from "./meaning.ts";
+import { metadata } from "./metadata.ts";
 import { LimitError, permit, pauseFor } from "./limit.ts";
 import { versionLabel, titleRank } from "./versions.ts";
 import { plan, rank, describe, resolveTitle } from "./identify.ts";
@@ -247,7 +249,7 @@ export const detail: Provider = {
     };
   },
 };
-export function artistId(html: string, query: string) {
+export function artistId(html: string, query: string, strict = false) {
   const $ = load(html);
   const links = $('a[href^="/web/search/artist/"]')
     .toArray()
@@ -255,7 +257,7 @@ export function artistId(html: string, query: string) {
   const exact = links.find(
     (e) => clean($(e).text()).toLowerCase() === query.toLowerCase(),
   );
-  const link = exact ?? links[0];
+  const link = exact ?? (strict ? undefined : links[0]);
   return link ? $(link).attr("href")!.split("/").pop() : undefined;
 }
 async function cross(q: string, titlesOnly = false, artist = false) {
@@ -263,16 +265,18 @@ async function cross(q: string, titlesOnly = false, artist = false) {
   url.search = new URLSearchParams({ match: "1", keyword: q }).toString();
 
   const html = await page(url);
-  if (artist) {
-    const id = artistId(html, q);
-    if (!id) return { choices: [], url: url.href };
-    const artistUrl = new URL(joy + "artist/" + id);
-    return {
-      choices: joyChoices(await page(artistUrl), false, true).slice(0, 20),
-      url: artistUrl.href,
-    };
-  }
-  return { choices: joyChoices(html, titlesOnly), url: url.href };
+  const id = artistId(html, q, !artist);
+  const artistUrl = id ? joy + "artist/" + id : undefined;
+  if (artist)
+    return artistUrl ? artistSongs(artistUrl) : { choices: [], url: url.href };
+  return { choices: joyChoices(html, titlesOnly), url: url.href, artistUrl };
+}
+async function artistSongs(url: string) {
+  return {
+    choices: joyChoices(await page(new URL(url)), false, true).slice(0, 20),
+    url,
+    artistUrl: undefined,
+  };
 }
 function annotated(rows: Result["choices"]) {
   return rows.map((row) => ({ ...row, ...describe(row.title) }));
@@ -282,53 +286,93 @@ export async function identify(
   scope: string,
   model: string,
   search = cross,
+  external = false,
 ) {
-  const options = scope === "직접" ? [term] : plan(term, scope, model);
+  const started = Date.now();
+  const { artist, title } = intent(term, scope);
+  const byArtist = scope === "가수" || (!title && !!artist);
+  const options =
+    scope === "직접"
+      ? [term]
+      : byArtist && artist
+        ? [artist]
+        : plan(title, scope, artist ? "" : model);
   const first = options[0];
   if (!first)
     return {
       choices: [],
       options,
       keyword: "",
-      note: "일본어 검색어를 만들지 못했습니다. 원제 일부를 입력해 보세요.",
+      note: "번역·독음 후보를 만들지 못했습니다. 가수명이나 원제 일부를 입력해 보세요.",
     };
-  const keyword = first;
-  if (scope === "가수") {
-    const result = await search(keyword, false, true);
+  if (byArtist) {
+    const result = await search(first, false, true);
     return {
       ...result,
-      keyword,
+      keyword: first,
       options,
       choices: annotated(rank(result.choices, options, true)),
+      artistOnly: true,
     };
   }
-  const retry = scope !== "직접" && scope !== "번역" && /[가-힣]/.test(term);
-  const variants = retry ? plan(term, "발음") : [];
-  const stem =
-    first.length >= 4
-      ? Array.from(first).slice(0, -1).join("")
-      : variants.find((v) => v !== first && /^[ァ-ヶー]+$/.test(v));
-  const visible = [
-    ...new Set([first, ...variants.slice(0, 2), ...options]),
-  ].slice(0, 10);
-
+  const retry = scope !== "직접" && scope !== "원제";
+  const variants =
+    retry && /[가-힣]/.test(title) && scope !== "번역"
+      ? plan(title, "발음").slice(0, 2)
+      : [];
+  const related = retry ? meaning(title, scope) : [];
+  const targets = [
+    ...new Set([
+      first,
+      ...related,
+      ...(model && !artist && options.includes(model) ? [model] : []),
+      ...variants,
+    ]),
+  ];
+  const suggestions =
+    external &&
+    scope === "통합" &&
+    /^[A-Za-zぁ-ヿ][A-Za-zぁ-ヿ0-9 '’-]+$/.test(title)
+      ? await metadata(title, artist).catch(() => [])
+      : [];
+  const stem = Array.from(first).slice(0, -1).join("");
   const attempts = [
-    ...new Set([first, ...variants.slice(0, 2), stem ?? ""].filter(Boolean)),
+    ...new Set([
+      first,
+      ...suggestions.map((s) => s.title),
+      ...targets,
+      ...(stem.length >= 3 ? [stem] : []),
+      ...options.slice(1, 3),
+    ]),
   ].slice(0, retry ? 3 : 1);
-  const targets = [first, ...variants.slice(0, 2)];
+  const visible = [...new Set([...attempts, ...options])].slice(0, 10);
   const seen = new Map<string, Result["choices"][number]>();
-  const started = Date.now();
   let url = "",
     used = first;
   for (const q of attempts) {
-    if (Date.now() - started > 24000) break;
+    if (Date.now() - started > 17000) break;
     const result = await search(q, true);
     url = result.url;
     used = q;
-    for (const c of result.choices) seen.set(c.id, c);
+    for (const c of result.choices) {
+      const hasArtist =
+        !artist ||
+        normalizeName(c.artist) === normalizeName(artist) ||
+        normalizeName(c.artist).startsWith(normalizeName(artist) + "feat");
+      if (!hasArtist) continue;
+      if (
+        suggestions.some(
+          (s) =>
+            s.title === c.title &&
+            normalizeName(s.artist) === normalizeName(c.artist),
+        )
+      )
+        targets.push(c.title);
+      seen.set(c.id, c);
+    }
     const sorted = rank([...seen.values()], targets, false, true);
     const { auto, candidates } = resolveTitle(sorted, targets);
-    if (candidates.length) {
+    if (candidates.length)
       return {
         url,
         keyword: q,
@@ -342,14 +386,26 @@ export async function identify(
           ? undefined
           : "여러 곡이 일치합니다. 제목과 가수를 선택하세요.",
       };
+    if (scope === "통합" && !artist && q === first && result.artistUrl) {
+      const songs = await artistSongs(result.artistUrl);
+      return {
+        ...songs,
+        keyword: q,
+        options: visible,
+        choices: annotated(songs.choices),
+        artistOnly: true,
+      };
     }
   }
   return {
+    artistMismatch: !!artist,
     url,
     keyword: used,
     options: visible,
     choices: annotated(rank([...seen.values()], targets, false, true)),
-    note: "일치하는 원제 미확인 · 다른 표기나 가수를 선택하세요.",
+    note: artist
+      ? "해당 가수의 곡을 확인하지 못했습니다."
+      : "일치하는 원제 미확인 · 다른 표기나 가수를 선택하세요.",
   };
 }
 export const joySearch: Provider = {

@@ -52,6 +52,7 @@ export default function Live({
   const different =
     tjArtist && joyArtist && normalize(tjArtist) !== normalize(joyArtist);
 
+  const [external, setExternal] = useState(false);
   const [alternate, setAlternate] = useState("");
   const [found, setFound] = useState<{
     choices: Result["choices"];
@@ -79,7 +80,7 @@ export default function Live({
     setChosen("");
     try {
       const model =
-        !alternative && (scope === "번역" || scope === "통합")
+        korean && !alternative && (scope === "번역" || scope === "통합")
           ? await onDevice(term)
           : "";
       const response = await fetch("/api/search", {
@@ -90,6 +91,7 @@ export default function Live({
           query: alternative || term,
           scope: alternative ? "직접" : scope,
           model,
+          external,
         }),
       });
       const data = await response.json();
@@ -97,11 +99,16 @@ export default function Live({
       if (alternative && found)
         data.options = [...new Set([...data.options, ...found.options])];
       setFound(data);
-      if (mounted.current && !manual && scope !== "가수") {
+      if (mounted.current && !manual && !data.artistOnly && scope !== "가수") {
         const song = data.auto;
         if (song && song.title.length <= 100) {
           await run(song.id, undefined, song.title, song.artist, true);
-        } else if (enabled.tj && !data.choices.length && data.options[0]) {
+        } else if (
+          enabled.tj &&
+          !data.artistMismatch &&
+          !data.choices.length &&
+          data.options[0]
+        ) {
           setChosen(data.options[0]);
           setLabel(data.options[0]);
           await run(undefined, data.options[0], undefined, undefined, true);
@@ -230,7 +237,11 @@ export default function Live({
               (korean && !chosen && term.length > 100)
             }
             onClick={() => {
-              if (korean && scope !== "원제" && !chosen) {
+              if (
+                (korean || scope === "통합" || scope === "가수") &&
+                scope !== "원제" &&
+                !chosen
+              ) {
                 void find(scope === "가수" ? undefined : knownTitle);
                 return;
               }
@@ -252,6 +263,21 @@ export default function Live({
           </button>
         )}
       </section>
+      {enabled.joy && scope === "통합" && (
+        <details>
+          <summary>추가 음악 메타데이터</summary>
+          <label>
+            <input
+              type="checkbox"
+              checked={external}
+              disabled={busy}
+              onChange={(e) => setExternal(e.target.checked)}
+            />
+            영어·가나 제목과 가수명을 MusicBrainz에 보내 원제 후보 확인
+            (비상업용)
+          </label>
+        </details>
+      )}
       {busy && (
         <p role="status">
           {manual
