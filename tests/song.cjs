@@ -1,4 +1,4 @@
-// One live lookup. Supply Korean input, expected title and an artist fragment.
+// One live lookup. Supply multilingual input, expected title and an artist fragment.
 const { chromium } = require("playwright-core");
 const assert = require("node:assert/strict");
 const [term, title, artist] = process.argv.slice(2);
@@ -64,10 +64,10 @@ const key = (s) =>
     assert(!results.some((r) => r.error), "official lookup failed");
     const hits = results.flatMap((r) => r.hits ?? []);
     let copied = 0;
-    for (const kind of ["TJ", "JOYSOUND 업소용"]) {
+    for (const kind of ["TJ", "JOYSOUND 업소용", "PS4"]) {
       const hit = hits.find(
         (h) =>
-          h.kind === kind &&
+          h.kind.startsWith(kind) &&
           key(h.title).includes(key(title)) &&
           key(h.artist).includes(key(artist)),
       );
@@ -76,7 +76,7 @@ const key = (s) =>
           kind,
           "unconfirmed",
           hits
-            .filter((h) => h.kind === kind)
+            .filter((h) => h.kind.startsWith(kind))
             .slice(0, 2)
             .map((h) => [h.title, h.artist]),
           results.map((r) => r.error),
@@ -98,7 +98,7 @@ const key = (s) =>
         hit.number,
         { timeout: 3000 },
       );
-      copied++;
+      if (kind !== "PS4") copied++;
       console.log(kind, "copied", hit.title, hit.artist, hit.number);
     }
     assert(copied > 0, "no official number copied");

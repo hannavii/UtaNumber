@@ -1,6 +1,6 @@
 import glossary from "../lexicon/ja.json" with { type: "json" };
 import { words, readings, phonetic } from "./query.ts";
-import { hiragana, splitReading } from "./language.ts";
+import { hiragana, splitReading, verbStem } from "./language.ts";
 
 // Concepts and productive predicates, independent of recordings and artists.
 const concepts: Record<string, string> = {
@@ -129,18 +129,6 @@ const concepts: Record<string, string> = {
   light: "光",
   flower: "花",
 };
-const stem: Record<string, string> = {
-  食べる: "食べ",
-  書く: "書き",
-  見る: "見",
-  生きる: "生き",
-  歩く: "歩き",
-  笑う: "笑い",
-  読む: "読み",
-  作る: "作り",
-  駆ける: "駆け",
-  する: "し",
-};
 const mora = new Map<string, string>();
 const canon = (s: string) =>
   hiragana(s)
@@ -214,7 +202,8 @@ function parse(
   return best[0];
 }
 function nominalize(verb: string, object: string) {
-  return stem[verb] && object ? object + "の" + stem[verb] + "方" : "";
+  const base = verbStem(verb);
+  return base && object ? object + "の" + base + "方" : "";
 }
 const corrections = new Map<string, string>();
 for (const term of Object.keys(concepts)) {
@@ -251,6 +240,15 @@ function correct(input: string) {
   }
   return results.size === 1 ? [...results][0] : "";
 }
+// Korean relative clauses mark the object before a predicate. Look up the
+// dictionary form, then use the Japanese continuative stem before 方.
+const dictionary: Record<string, string[]> = glossary;
+function relative(term: string) {
+  if (!term.endsWith("는") || term.length < 2) return;
+  return dictionary[term.slice(0, -1) + "다"]?.find(
+    (word) => /[一-龯]/.test(word) && verbStem(word),
+  );
+}
 function sentence(input: string) {
   if (input.startsWith("howto")) {
     const phrase = parse(
@@ -262,8 +260,8 @@ function sentence(input: string) {
   }
   const parts = parse(
     input,
-    (k) => (Object.hasOwn(concepts, k) ? concepts[k] : undefined),
-    /^[ぁ-ヿ一-龯A-Z]+$/,
+    (k) => (Object.hasOwn(concepts, k) ? concepts[k] : relative(k)),
+    /[가-힣]/.test(input) ? /^[ぁ-ヿ一-龯A-Za-z0-9]+$/ : /^[ぁ-ヿ一-龯A-Z]+$/,
   );
   if (!parts) return "";
   const ending = parts.at(-1),
@@ -278,7 +276,6 @@ function sentence(input: string) {
     parts[parts.length - 2] = "お気に召す";
   return parts
     .join("")
-
     .replace(/を駆ける/g, "に駆ける")
     .replace(/の最後/g, "最後")
     .replace(/が知らない/g, "の知らない")
@@ -342,6 +339,13 @@ export const normalizeName = (s: string) =>
 export function intent(term: string, scope: string) {
   const plain = { title: term, artist: "" };
   if (!["통합", "가수"].includes(scope)) return plain;
+  const pair = term.split(/\s+[-–—]\s+|\s*[|／]\s*/);
+  if (pair.length === 2 && pair.every(Boolean)) {
+    const name = names.find((group) =>
+      group.some((n) => normalizeName(n) === normalizeName(pair[0])),
+    );
+    return { artist: name?.[0] ?? pair[0], title: pair[1] };
+  }
   const words = term.normalize("NFKC").trim().split(/\s+/);
   for (const group of names) {
     for (const name of group) {
@@ -356,8 +360,5 @@ export function intent(term: string, scope: string) {
       }
     }
   }
-  const pair = term.split(/\s+[-–—]\s+|\s*[|／]\s*/);
-  if (pair.length === 2 && pair.every(Boolean))
-    return { artist: pair[0], title: pair[1] };
   return plain;
 }

@@ -288,6 +288,7 @@ export async function identify(
   search = cross,
   external = false,
 ) {
+  const started = Date.now();
   const { artist, title } = intent(term, scope);
   const byArtist = scope === "가수" || (!title && !!artist);
   const options =
@@ -346,11 +347,10 @@ export async function identify(
   ].slice(0, retry ? 3 : 1);
   const visible = [...new Set([...attempts, ...options])].slice(0, 10);
   const seen = new Map<string, Result["choices"][number]>();
-  const started = Date.now();
   let url = "",
     used = first;
   for (const q of attempts) {
-    if (Date.now() - started > 20500) break;
+    if (Date.now() - started > 17000) break;
     const result = await search(q, true);
     url = result.url;
     used = q;

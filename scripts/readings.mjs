@@ -5,7 +5,8 @@ const data = (name) =>
   gunzipSync(readFileSync("node_modules/kuromoji/dict/" + name + ".dat.gz"));
 const features = data("tid_pos"),
   index = data("tid");
-const stems = new Map();
+const stems = new Map(),
+  continuative = new Map();
 const alternatives = new Map();
 const terms = new Map(),
   loan = new Map();
@@ -18,6 +19,13 @@ for (let i = 0; i + 10 <= index.length; i += 10) {
     kana = cols[8],
     cost = index.readInt16LE(i + 4);
   if (!kana || !/^[ァ-ヶー]+$/.test(kana)) continue;
+  if (
+    cols[1] === "動詞" &&
+    cols[6] === "連用形" &&
+    cols[7] !== "*" &&
+    (!continuative.has(cols[7]) || continuative.get(cols[7]).cost > cost)
+  )
+    continuative.set(cols[7], { cost, kana: word });
   if (
     cols[1] === "動詞" &&
     /^[一-龯々]+[ぁ-ゖ]+$/.test(word) &&
@@ -46,6 +54,7 @@ for (let i = 0; i + 10 <= index.length; i += 10) {
   if (!map.has(key) || map.get(key).cost > cost) map.set(key, { cost, kana });
 }
 for (const [name, map] of [
+  ["continuative", continuative],
   ["stems", stems],
   ["ipa", terms],
   ["long", loan],

@@ -5,25 +5,30 @@ const dispatcher = new EnvHttpProxyAgent();
 type Row = {
   title?: string;
   aliases?: { name?: string }[];
-  "artist-credit"?: { name?: string }[];
+  "artist-credit"?: { name?: string; artist?: { name?: string } }[];
+  releases?: { media?: { track?: { title?: string }[] }[] }[];
 };
 export function recordings(data: unknown, input: string, artist: string) {
   const rows = (data as { recordings?: Row[] })?.recordings;
   if (!Array.isArray(rows)) return [];
-  return rows.flatMap((r) => {
-    const title = r.title,
-      credit = r["artist-credit"]?.[0]?.name;
-    if (!title || !credit || title.length > 100 || !/[ぁ-ヿ一-龯]/.test(title))
-      return [];
-    if (artist && normalizeName(credit) !== normalizeName(artist)) return [];
-    if (
-      ![title, ...(r.aliases ?? []).map((a) => a.name)].some(
-        (t) => t && normalizeName(t) === normalizeName(input),
-      )
-    )
-      return [];
-    return [{ title, artist: credit }];
-  });
+  const matches = new Map<string, { title: string; artist: string }>();
+  for (const row of rows) {
+    const primary = row["artist-credit"]?.[0];
+    const credit = primary?.artist?.name || primary?.name;
+    if (!credit || (artist && normalizeName(credit) !== normalizeName(artist)))
+      continue;
+    const names = [row.title, ...(row.aliases ?? []).map((a) => a.name)];
+    for (const release of row.releases ?? [])
+      for (const medium of release.media ?? [])
+        for (const track of medium.track ?? []) names.push(track.title);
+    if (!names.some((n) => n && normalizeName(n) === normalizeName(input)))
+      continue;
+    for (const title of names) {
+      if (!title || title.length > 100 || !/[ぁ-ヿ一-龯]/.test(title)) continue;
+      matches.set(JSON.stringify([title, credit]), { title, artist: credit });
+    }
+  }
+  return [...matches.values()];
 }
 const pending = new Map<string, Promise<ReturnType<typeof recordings>>>();
 export function metadata(title: string, artist: string) {

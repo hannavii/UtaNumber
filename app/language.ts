@@ -1,3 +1,4 @@
+import continuative from "../lexicon/continuative.json" with { type: "json" };
 import stems from "../lexicon/stems.json" with { type: "json" };
 import ipa from "../lexicon/ipa.json" with { type: "json" };
 import vowels from "../lexicon/long.json" with { type: "json" };
@@ -10,6 +11,9 @@ function dictionary(data: string) {
   }
   return index;
 }
+const stemsByVerb = dictionary(continuative);
+export const verbStem = (word: string) =>
+  word === "する" ? "し" : stemsByVerb.get(word);
 const japanese = dictionary(ipa),
   loans = dictionary(vowels);
 for (const [text, kana] of dictionary(stems))

@@ -148,7 +148,9 @@ export function plan(term: string, scope: string, model = "") {
     input.includes("의");
   return [
     ...new Set([
-      ...(!/[가-힣]/.test(input) && scope !== "번역" ? [term.trim()] : []),
+      ...(!/[가-힣]/.test(input) && scope !== "번역"
+        ? [term.trim().replace(/。+$/u, ""), term.trim()]
+        : []),
       ...meaning(term, scope),
       ...(preferMeaning
         ? [...translated, ...spoken]
