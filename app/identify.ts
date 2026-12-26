@@ -1,3 +1,4 @@
+import { meaning } from "./meaning.ts";
 import { spellings } from "./pronunciation.ts";
 import other from "../lexicon/other.json" with { type: "json" };
 import lexicon from "../lexicon/ja.json" with { type: "json" };
@@ -147,6 +148,8 @@ export function plan(term: string, scope: string, model = "") {
     input.includes("의");
   return [
     ...new Set([
+      ...(!/[가-힣]/.test(input) && scope !== "번역" ? [term.trim()] : []),
+      ...meaning(term, scope),
       ...(preferMeaning
         ? [...translated, ...spoken]
         : [...spoken, ...translated]),

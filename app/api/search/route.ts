@@ -78,6 +78,8 @@ export async function POST(req: Request) {
           query.trim(),
           typeof scope === "string" ? scope : "통합",
           typeof model === "string" && model.length <= 100 ? model : "",
+          undefined,
+          body.external === true,
         ),
       );
     return reply(await source.lookup(query.trim()));

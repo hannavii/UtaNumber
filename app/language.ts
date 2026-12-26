@@ -1,3 +1,4 @@
+import stems from "../lexicon/stems.json" with { type: "json" };
 import ipa from "../lexicon/ipa.json" with { type: "json" };
 import vowels from "../lexicon/long.json" with { type: "json" };
 import { toKatakana, toHiragana, toRomaji } from "wanakana";
@@ -11,6 +12,8 @@ function dictionary(data: string) {
 }
 const japanese = dictionary(ipa),
   loans = dictionary(vowels);
+for (const [text, kana] of dictionary(stems))
+  if (!japanese.has(text)) japanese.set(text, kana);
 export const known = (term: string) => japanese.has(term);
 export function restore(input: string) {
   return input.replace(

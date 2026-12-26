@@ -1,6 +1,6 @@
 // Local search suggestions only. No song IDs, result rows or network lookups.
 // Compose the longest recognized words; do not translate only half a query.
-const words: Record<string, string> = {
+export const words: Record<string, string> = {
   작은: "小さな",
   큰: "大きな",
   새로운: "新しい",
@@ -80,7 +80,7 @@ const words: Record<string, string> = {
   달리다: "駆ける",
   모르는: "知らない",
 };
-const readings: Record<string, string> = {
+export const readings: Record<string, string> = {
   치이사나: "小さな",
   오오키나: "大きな",
   아오이: "青い",
