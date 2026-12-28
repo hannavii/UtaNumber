@@ -1,6 +1,6 @@
 // Local search suggestions only. No song IDs, result rows or network lookups.
 // Compose the longest recognized words; do not translate only half a query.
-const words: Record<string, string> = {
+export const words: Record<string, string> = {
   작은: "小さな",
   큰: "大きな",
   새로운: "新しい",
@@ -80,7 +80,7 @@ const words: Record<string, string> = {
   달리다: "駆ける",
   모르는: "知らない",
 };
-const readings: Record<string, string> = {
+export const readings: Record<string, string> = {
   치이사나: "小さな",
   오오키나: "大きな",
   아오이: "青い",
@@ -173,11 +173,14 @@ for (const line of [
   "캬 큐 쿄 きゃきゅきょ",
   "료 류 랴 りょりゅりゃ",
   "주 じゅ",
+  "체 쉐 졔 ちぇしぇじぇ",
+  "위 웨 워 うぃうぇうぉ",
+  "훼 휘 훠 ふぇふぃふぉ",
   "쯔 쓰 つす",
   "까 끼 꾸 께 꼬 かきくけこ",
   "또 따 떼 뜨 띠 とたてつち",
 
-  "그 드 브 프 트 애 패 배 개 내 대 래 매 새 태 해 ぐどぶぷとえぺべげねでれめせてへ",
+  "크 그 드 브 프 트 애 패 배 개 내 대 래 매 새 태 해 くぐどぶぷとえぺべげねでれめせてへ",
   "묘 먀 뮤 みょみゃみゅ",
   "차 추 초 ちゃちゅちょ",
   "규 교 갸 ぎゅぎょぎゃ",
