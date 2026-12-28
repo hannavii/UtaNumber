@@ -287,6 +287,7 @@ export async function identify(
   model: string,
   search = cross,
   external = false,
+  lookupMetadata = metadata,
 ) {
   const started = Date.now();
   const { artist, title } = intent(term, scope);
@@ -333,12 +334,18 @@ export async function identify(
     external &&
     scope === "통합" &&
     /^[A-Za-zぁ-ヿ][A-Za-zぁ-ヿ0-9 '’-]+$/.test(title)
-      ? await metadata(title, artist).catch(() => [])
+      ? await lookupMetadata(title, artist).catch(() => [])
       : [];
+  // Preserve kanji and long vowels when folding mixed kana for retrieval.
+  const folded = first.replace(/[ァ-ヶ]/g, (c) =>
+    String.fromCharCode(c.charCodeAt(0) - 96),
+  );
+  const mixed = /[ぁ-ゖ一-龯]/.test(first) && folded !== first;
   const stem = Array.from(first).slice(0, -1).join("");
   const attempts = [
     ...new Set([
       first,
+      ...(mixed ? [folded] : []),
       ...suggestions.map((s) => s.title),
       ...targets,
       ...(stem.length >= 3 ? [stem] : []),
@@ -346,6 +353,7 @@ export async function identify(
     ]),
   ].slice(0, retry ? 3 : 1);
   const visible = [...new Set([...attempts, ...options])].slice(0, 10);
+  const confirmed = new Set<string>();
   const seen = new Map<string, Result["choices"][number]>();
   let url = "",
     used = first;
@@ -355,23 +363,30 @@ export async function identify(
     url = result.url;
     used = q;
     for (const c of result.choices) {
+      const corroborated = suggestions.some(
+        (s) =>
+          s.title === c.title &&
+          normalizeName(s.artist) === normalizeName(c.artist),
+      );
       const hasArtist =
         !artist ||
+        corroborated ||
         normalizeName(c.artist) === normalizeName(artist) ||
         normalizeName(c.artist).startsWith(normalizeName(artist) + "feat");
       if (!hasArtist) continue;
-      if (
-        suggestions.some(
-          (s) =>
-            s.title === c.title &&
-            normalizeName(s.artist) === normalizeName(c.artist),
-        )
-      )
-        targets.push(c.title);
+      if (corroborated) confirmed.add(c.id);
       seen.set(c.id, c);
     }
     const sorted = rank([...seen.values()], targets, false, true);
-    const { auto, candidates } = resolveTitle(sorted, targets);
+    // A metadata alias is evidence for a specific artist/title pair only.
+    const verified = [...seen.values()].filter((c) => confirmed.has(c.id));
+    const local = resolveTitle(sorted, targets);
+    const candidates = local.candidates.length ? local.candidates : verified;
+    const auto = local.candidates.length
+      ? local.auto
+      : suggestions.length === 1
+        ? verified[0]
+        : undefined;
     if (candidates.length)
       return {
         url,

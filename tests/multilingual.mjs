@@ -76,3 +76,58 @@ test("query and official title both contribute readings, including loan syllable
   assert(plan("체스", "발음").includes("チェス"));
   assert(plan("위크", "발음").includes("ウィク"));
 });
+test("mixed kana retries preserve the kanji and long vowel", async () => {
+  const row = song("星のヒーロー", "A");
+  const queries = [];
+  const result = await identify("星ノひーろー", "통합", "", async (q) => {
+    queries.push(q);
+    return { choices: q === "星のひーろー" ? [row] : [], url: "test" };
+  });
+  assert.deepEqual(queries, ["星ノひーろー", "星のひーろー"]);
+  assert.equal(result.auto, row);
+});
+test("artist aliases corroborate only the matching official pair", async () => {
+  const data = {
+    recordings: [
+      {
+        title: "星の歌",
+        aliases: [{ name: "Star Song" }],
+        "artist-credit": [
+          { artist: { name: "本名", aliases: [{ name: "Alias" }] } },
+        ],
+      },
+    ],
+  };
+  const lookup = async (q, a) => recordings(data, q, a);
+  const row = song("星の歌", "本名");
+  const search = async () => ({
+    choices: [song("星の歌", "Cover", "1"), row],
+    url: "test",
+  });
+  const result = await identify(
+    "Alias - Star Song",
+    "통합",
+    "",
+    search,
+    true,
+    lookup,
+  );
+  assert.equal(result.auto, row);
+  assert.deepEqual(
+    result.choices.map((c) => c.artist),
+    ["本名"],
+  );
+  const ambiguous = await identify(
+    "Star Song",
+    "통합",
+    "",
+    search,
+    true,
+    async () => [
+      ...(await lookup("Star Song", "")),
+      { title: "星の曲", artist: "Other" },
+    ],
+  );
+  assert.equal(ambiguous.auto, undefined);
+  assert.equal(ambiguous.choices[0].artist, "本名");
+});

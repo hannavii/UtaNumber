@@ -5,17 +5,32 @@ const dispatcher = new EnvHttpProxyAgent();
 type Row = {
   title?: string;
   aliases?: { name?: string }[];
-  "artist-credit"?: { name?: string; artist?: { name?: string } }[];
+  "artist-credit"?: {
+    name?: string;
+    artist?: { name?: string; aliases?: { name?: string }[] };
+  }[];
   releases?: { media?: { track?: { title?: string }[] }[] }[];
 };
 export function recordings(data: unknown, input: string, artist: string) {
   const rows = (data as { recordings?: Row[] })?.recordings;
-  if (!Array.isArray(rows)) return [];
+  if (!normalizeName(input) || !Array.isArray(rows)) return [];
   const matches = new Map<string, { title: string; artist: string }>();
   for (const row of rows) {
     const primary = row["artist-credit"]?.[0];
     const credit = primary?.artist?.name || primary?.name;
-    if (!credit || (artist && normalizeName(credit) !== normalizeName(artist)))
+    const namesForArtist = [
+      credit,
+      primary?.name,
+      ...(primary?.artist?.aliases ?? []).map((a) => a.name),
+    ];
+    if (
+      !credit ||
+      !normalizeName(credit) ||
+      (artist &&
+        !namesForArtist.some(
+          (n) => n && normalizeName(n) === normalizeName(artist),
+        ))
+    )
       continue;
     const names = [row.title, ...(row.aliases ?? []).map((a) => a.name)];
     for (const release of row.releases ?? [])
