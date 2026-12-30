@@ -1,3 +1,4 @@
+import { loanForms } from "./loans.ts";
 import { intent, meaning, normalizeName } from "./meaning.ts";
 import { metadata } from "./metadata.ts";
 import { LimitError, permit, pauseFor } from "./limit.ts";
@@ -260,11 +261,20 @@ export function artistId(html: string, query: string, strict = false) {
   const link = exact ?? (strict ? undefined : links[0]);
   return link ? $(link).attr("href")!.split("/").pop() : undefined;
 }
+const useSongPage = (q: string) =>
+  /[a-z]/i.test(q.normalize("NFKC")) || loanForms(q).length > 0;
 async function cross(q: string, titlesOnly = false, artist = false) {
-  const url = new URL(joy + "cross");
+  // The cross-search preview has only five titles. Request the official
+  // first song page directly for Latin titles and recognized loanwords.
+  const full = !artist && useSongPage(q);
+  const url = new URL(joy + (full ? "song" : "cross"));
   url.search = new URLSearchParams({ match: "1", keyword: q }).toString();
 
   const html = await page(url);
+  if (full) {
+    const choices = joyChoices(html, true);
+    return { choices, url: url.href, artistUrl: undefined };
+  }
   const id = artistId(html, q, !artist);
   const artistUrl = id ? joy + "artist/" + id : undefined;
   if (artist)
@@ -322,9 +332,11 @@ export async function identify(
       ? plan(title, "발음").slice(0, 2)
       : [];
   const related = retry ? meaning(title, scope) : [];
+  const english = ["통합", "발음"].includes(scope) ? loanForms(title) : [];
   const targets = [
     ...new Set([
       first,
+      ...english,
       ...related,
       ...(model && !artist && options.includes(model) ? [model] : []),
       ...variants,
@@ -342,9 +354,25 @@ export async function identify(
   );
   const mixed = /[ぁ-ゖ一-龯]/.test(first) && folded !== first;
   const stem = Array.from(first).slice(0, -1).join("");
+  // A loanword phrase can have unrelated Latin and katakana namesakes.
+  // Compare both first pages before choosing a unique recording.
+  const alternate =
+    !artist && /[가-힣]/.test(title) && first.includes(" ")
+      ? english.find((v) => /^[ァ-ヶー]+$/.test(v))
+      : undefined;
   const attempts = [
     ...new Set([
       first,
+      ...(alternate ? [alternate] : []),
+      ...english.filter((v) => v !== first.toLowerCase()),
+      ...(useSongPage(first)
+        ? [
+            first
+              .normalize("NFKC")
+              .replace(/[\p{P}\p{S}]+/gu, " ")
+              .trim(),
+          ].filter(Boolean)
+        : []),
       ...(mixed ? [folded] : []),
       ...suggestions.map((s) => s.title),
       ...targets,
@@ -357,6 +385,7 @@ export async function identify(
   const seen = new Map<string, Result["choices"][number]>();
   let url = "",
     used = first;
+  let primaryUrl = "";
   for (const q of attempts) {
     if (Date.now() - started > 17000) break;
     const result = await search(q, true);
@@ -387,10 +416,19 @@ export async function identify(
       : suggestions.length === 1
         ? verified[0]
         : undefined;
+    if (
+      candidates.length &&
+      q === first &&
+      alternate &&
+      Date.now() - started < 17000
+    ) {
+      primaryUrl = url;
+      continue;
+    }
     if (candidates.length)
       return {
-        url,
-        keyword: q,
+        url: primaryUrl || url,
+        keyword: primaryUrl ? first : q,
         options: visible,
         choices: annotated([
           ...candidates,
@@ -401,6 +439,21 @@ export async function identify(
           ? undefined
           : "여러 곡이 일치합니다. 제목과 가수를 선택하세요.",
       };
+    if (
+      scope === "통합" &&
+      !artist &&
+      q === first &&
+      search === cross &&
+      useSongPage(q) &&
+      !english.length
+    ) {
+      // Preserve the exact-artist fallback for Latin names outside the lexicon.
+      const link = new URL(joy + "cross");
+      link.search = new URLSearchParams({ match: "1", keyword: q }).toString();
+      const id = artistId(await page(link), q, true);
+      if (id) result.artistUrl = joy + "artist/" + id;
+      else attempts.splice(2);
+    }
     if (scope === "통합" && !artist && q === first && result.artistUrl) {
       const songs = await artistSongs(result.artistUrl);
       return {

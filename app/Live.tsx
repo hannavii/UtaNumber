@@ -1,3 +1,4 @@
+import { baseTitle, matchesTJ } from "./versions";
 import { DirectContext } from "./Install";
 import { useContext, useRef, useState, useEffect } from "react";
 import { onDevice } from "./translator";
@@ -63,6 +64,11 @@ export default function Live({
     note?: string;
     url?: string;
   }>();
+  const [filter, setFilter] = useState("");
+  const [limit, setLimit] = useState(10);
+  const choices = (found?.choices ?? []).filter(
+    (c) => !filter || c.artist === filter,
+  );
   const query =
     chosen ||
     found?.choices[0]?.title ||
@@ -77,6 +83,8 @@ export default function Live({
     remember();
     setRows([]);
     setFound(undefined);
+    setLimit(10);
+    setFilter("");
     setChosen("");
     try {
       const model =
@@ -160,12 +168,19 @@ export default function Live({
           body: JSON.stringify({
             provider,
             query:
-              provider === "tj" ? tjOnly || selected || query : id || query,
+              provider === "tj"
+                ? tjOnly || baseTitle(selected || query)
+                : id || query,
           }),
           cache: "no-store",
         });
         const data = await response.json();
         if (provider === "tj" && artist && selected && data.hits) {
+          if (/^[a-z]/i.test(baseTitle(selected))) {
+            data.hits = data.hits.filter((hit: Result["hits"][number]) =>
+              matchesTJ(hit.title, selected),
+            );
+          }
           const similarity = (value: string) =>
             normalize(value) === normalize(artist)
               ? 2
@@ -175,8 +190,8 @@ export default function Live({
                 : 0;
           data.hits.sort(
             (a: Result["hits"][number], b: Result["hits"][number]) =>
-              Number(normalize(b.title) === normalize(selected)) -
-                Number(normalize(a.title) === normalize(selected)) ||
+              Number(normalize(b.title) === normalize(baseTitle(selected))) -
+                Number(normalize(a.title) === normalize(baseTitle(selected))) ||
               similarity(b.artist) - similarity(a.artist),
           );
         }
@@ -333,7 +348,26 @@ export default function Live({
                 ? "후보 없음 · 다른 표기로 조회하세요."
                 : "곡 선택 · 유사도순")}
           </p>
-          {found.choices.map((c) => (
+          {found.choices.length > 5 && (
+            <label>
+              가수 필터
+              <select
+                value={filter}
+                onChange={(e) => {
+                  setFilter(e.target.value);
+                  setLimit(10);
+                }}
+              >
+                <option value="">전체 가수 ({found.choices.length})</option>
+                {[...new Set(found.choices.map((c) => c.artist))].map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {choices.slice(0, limit).map((c) => (
             <button
               key={c.id}
               disabled={busy || c.title.length > 100}
@@ -346,6 +380,17 @@ export default function Live({
               </small>
             </button>
           ))}
+          {choices.length > limit && (
+            <button type="button" onClick={() => setLimit((n) => n + 10)}>
+              더 보기 ({choices.length - limit}곡 남음)
+            </button>
+          )}
+          {found.url?.includes("/search/song?") && (
+            <small>
+              공식 첫 페이지 기준 · 추가 페이지는 위 JOYSOUND 링크에서
+              확인하세요.
+            </small>
+          )}
         </div>
       )}
       {titles.length > 0 || found?.options.length ? (
@@ -466,6 +511,10 @@ export default function Live({
               ☆ 제목·가수 즐겨찾기
             </button>
           )}
+          {r.hits?.some((h) => h.kind === "JOYSOUND 업소용") &&
+            !r.hits.some((h) => h.kind.startsWith("PS")) && (
+              <p>이 상세 페이지에서 PS4·PS5 지원은 확인되지 않았습니다.</p>
+            )}
           {r.hits?.map((h, i) => (
             <section className="hit" key={i}>
               <span>
