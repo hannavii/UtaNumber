@@ -1,3 +1,5 @@
+import { baseTitle } from "./versions.ts";
+import { loanForms } from "./loans.ts";
 import { meaning } from "./meaning.ts";
 import { spellings } from "./pronunciation.ts";
 import other from "../lexicon/other.json" with { type: "json" };
@@ -151,6 +153,7 @@ export function plan(term: string, scope: string, model = "") {
       ...(!/[가-힣]/.test(input) && scope !== "번역"
         ? [term.trim().replace(/。+$/u, ""), term.trim()]
         : []),
+      ...(["통합", "발음"].includes(scope) ? loanForms(term) : []),
       ...meaning(term, scope),
       ...(preferMeaning
         ? [...translated, ...spoken]
@@ -165,7 +168,7 @@ const key = (s: string) =>
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96))
-    .replace(/[\s\p{P}ー]/gu, "");
+    .replace(/[\s\p{P}\p{S}ー]/gu, "");
 function distance(a: string, b: string) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 0; i < a.length; i++) {
@@ -204,13 +207,14 @@ export function rank(
   }));
   return choices
     .map((c, i) => {
-      const value = artist ? c.artist : c.title;
+      const value = artist ? c.artist : baseTitle(c.title);
       const field = key(value),
         reading = key(read(value));
       const simple = loose(reading);
       let score = 0;
       for (const { t, simple: q, roman } of variants) {
-        if (field === t) score = 100;
+        if (field === t || (!artist && key(c.title) === t))
+          score = Math.max(score, artist || key(c.title) === t ? 100 : 98);
         else if (reading === t || field === roman) score = Math.max(score, 94);
         else if (simple === q && q.length >= 2) score = Math.max(score, 88);
         else if (
@@ -246,7 +250,10 @@ function loose(s: string) {
 export function resolveTitle(rows: Result["choices"], targets: string[]) {
   const exact = comparable(targets);
   const matches = rows.filter(
-    (c) => exact.has(key(c.title)) || exact.has(key(read(c.title))),
+    (c) =>
+      exact.has(key(c.title)) ||
+      exact.has(key(baseTitle(c.title))) ||
+      exact.has(key(read(baseTitle(c.title)))),
   );
   const relaxed = new Set([...exact].map(loose).filter((t) => t.length >= 3));
   const candidates = matches.length

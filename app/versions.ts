@@ -32,15 +32,34 @@ export function versionLabel(title: string, standard: string) {
   return title === standard ? "일반 반주" : "별도 버전";
 }
 
-// Keep the site's ranking between versions of the same title.
+// Only strip recognized trailing version markers, never arbitrary subtitles.
+export const baseTitle = (s: string) =>
+  s
+    .normalize("NFKC")
+    .replace(
+      /(?:\s*(?:《[^》]+》|\[(?:music video|original ver\.|live at [^\]]+)\]|\(movie ver\.\)))+$/i,
+      "",
+    )
+    .trim();
+export const titleKey = (s: string) =>
+  s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]/gu, "");
 export function titleRank(title: string, query: string) {
-  const key = (s: string) => s.normalize("NFKC").toLowerCase().trim();
-  const value = key(title),
-    term = key(query);
-  if (
-    value === term ||
-    value.replace(/\s*(?:\(movie ver\.\)|\[original ver\.\])$/, "") === term
-  )
-    return 0;
-  return value.startsWith(term) ? 1 : 2;
+  const key = titleKey(query);
+  if (titleKey(title.replace(/\s*\(movie ver\.\)$/i, "")) === key) return 0;
+  if (titleKey(baseTitle(title)) === key) return 1;
+  return 2;
+}
+
+// TJ appends tie-in credits in parentheses. Do not treat unrelated partial
+// matches as numbers for a song explicitly selected at JOYSOUND.
+export function matchesTJ(title: string, selected: string) {
+  const target = titleKey(baseTitle(selected));
+  const clean = title.normalize("NFKC").replace(/^.*?전용곡\s*/, "");
+  return (
+    !!target &&
+    (titleKey(clean) === target || titleKey(clean.split("(")[0]) === target)
+  );
 }

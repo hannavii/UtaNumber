@@ -66,9 +66,16 @@ const child = spawn(
     await p.getByText("원제 찾기", { exact: true }).click();
     await p.getByText(/공식 조회가 꺼져/).waitFor();
     assert.equal(await p.locator(".live select").count(), 1);
-    assert.match(
-      await p.locator(".live nav a").last().getAttribute("href"),
-      /keyword=%/,
+    const link = p.locator(".live nav a").last();
+    assert.equal(
+      new URL(await link.getAttribute("href")).searchParams.get("keyword"),
+      "tomato",
+    );
+    await p.locator(".live select").selectOption("トマト");
+    assert.match(await link.getAttribute("href"), /keyword=%/);
+    assert.equal(
+      new URL(await link.getAttribute("href")).searchParams.get("keyword"),
+      "トマト",
     );
     assert.equal(
       await p.evaluate(() => document.documentElement.scrollWidth),

@@ -51,11 +51,23 @@ const key = (s) =>
     const match = (c) =>
       key(c.title) === key(title) && key(c.artist).includes(key(artist));
     if (!found.auto && found.choices?.some(match)) {
+      const filter = live.locator(".identified select");
+      if (await filter.count()) {
+        const more = live.getByRole("button", { name: /더 보기/ });
+        if (await more.count()) await more.click();
+        await filter.selectOption(found.choices.find(match).artist);
+      }
       console.log("selection");
       await search(
         live
           .locator(".identified > button")
-          .nth(found.choices.findIndex(match)),
+          .filter({
+            hasText:
+              found.choices.find(match).title +
+              " · " +
+              found.choices.find(match).artist,
+          })
+          .first(),
       );
     }
     const results = await Promise.all(replies);
